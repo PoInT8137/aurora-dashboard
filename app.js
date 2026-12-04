@@ -4,15 +4,17 @@
 'use strict';
 
 function init() {
-  // До появления выбора точки облачность лежала в общем ключе. У тех, кто
-  // заходил раньше, он остался мусором — убираем при первом же запуске.
-  if (typeof cacheDrop === 'function') cacheDrop('cloud');
-  // Проверяем перед вызовом: недогруз одного скрипта не роняет всю страницу.
-  if (typeof initLanguage === 'function') initLanguage();
-  if (typeof applyAppearance === 'function') applyAppearance();
-  if (typeof initSettings === 'function') initSettings();
-  if (typeof initPointSelect === 'function') initPointSelect();
-  if (typeof initPlaces === 'function') initPlaces();
+  // Если при обрыве сети не догрузился базовый скрипт, один раз перезагружаем страницу.
+  if (typeof AuroraCore === 'undefined' || typeof state === 'undefined' || !state ||
+      typeof t !== 'function' || typeof TONE === 'undefined' || typeof pushConfigured !== 'function' ||
+      typeof renderDerived !== 'function' || typeof refreshAll !== 'function' ||
+      typeof applyLanguage !== 'function' || typeof pointById !== 'function') {
+    try { if (!sessionStorage.getItem('aurora.scriptRetry')) { sessionStorage.setItem('aurora.scriptRetry', '1'); location.reload(); } } catch (e) {}
+    return;
+  }
+  try { sessionStorage.removeItem('aurora.scriptRetry'); } catch (e) {}
+  cacheDrop('cloud');
+  initLanguage(); applyAppearance(); initSettings(); initPointSelect(); initPlaces();
   if (typeof initReports === 'function') initReports();
   if (typeof renderWebcams === 'function') renderWebcams();
   if (typeof initMapTab === 'function') initMapTab();
@@ -24,11 +26,9 @@ function init() {
   if (typeof initNotifications === 'function') initNotifications();
   if (typeof initNotifyTab === 'function') initNotifyTab();
   if (typeof initPushCard === 'function') initPushCard();
-  if (typeof initTabs === 'function') initTabs();
-  if (typeof initSkyDepth === 'function') initSkyDepth();
   if (typeof initHeroSky === 'function') initHeroSky();
-  if (typeof initTopMenu === 'function') initTopMenu();
-  if (typeof $ === 'function' && $('refresh')) $('refresh').addEventListener('click', refreshAll);
+  initTabs(); initSkyDepth(); initTopMenu();
+  $('refresh').addEventListener('click', refreshAll);
 
   // Кнопки «Повторить» внутри карточек перезагружают только свой блок.
   document.addEventListener('click', function (e) {
@@ -55,8 +55,8 @@ function init() {
   document.addEventListener('visibilitychange', function () {
     // Вернулись из настроек браузера — разрешение могло поменяться.
     if (document.visibilityState === 'visible') {
-      renderNotifyControl();
-      renderNotifyDiagnostics();
+      if (typeof renderNotifyControl === 'function') renderNotifyControl();
+      if (typeof renderNotifyDiagnostics === 'function') renderNotifyDiagnostics();
     }
 
     // Таймер заново: иначе он мог сработать через секунды после этого обновления.

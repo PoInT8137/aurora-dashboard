@@ -329,11 +329,11 @@ function renderLocalized() {
   // Названия городов в выпадающем списке и «Мои места» в настройках.
   renderPointOptions();
   renderPlacesList();
-  renderReports();
-  renderWebcams();
+  if (typeof renderReports === 'function') renderReports();
+  if (typeof renderWebcams === 'function') renderWebcams();
   var version = $('foot-version');
   if (version) version.textContent = t('foot.version', { v: APP_VERSION });
-  renderAccuracy();
+  if (typeof renderAccuracy === 'function') renderAccuracy();
   renderPointMeta();
   $('cloud-model').textContent = t('cloud.model', { model: (state.cloud && state.cloud.model) || weatherModelLabel() });
 
@@ -341,16 +341,16 @@ function renderLocalized() {
   if (state.cloud) renderCloud(state.cloud);
   if (state.sw) renderSolarWind(state.sw);
   renderOvation();
-  renderOutlook();
-  renderMap();
+  if (typeof renderOutlook === 'function') renderOutlook();
+  if (typeof renderMap === 'function') renderMap();
   if (state.forecast) renderForecast(state.forecast, state.forecastAge, false);
   renderDerived();
 
   refreshErrors();
   renderStatus();
-  renderNotifyControl();
-  renderNotifyDiagnostics();
-  renderPushHeartbeat();
+  if (typeof renderNotifyControl === 'function') renderNotifyControl();
+  if (typeof renderNotifyDiagnostics === 'function') renderNotifyDiagnostics();
+  if (typeof renderPushHeartbeat === 'function') renderPushHeartbeat();
 }
 
 function initLanguage() {

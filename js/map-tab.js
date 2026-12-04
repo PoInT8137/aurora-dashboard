@@ -50,19 +50,20 @@ function initMap() {
 
 /** Окна по точкам, если данные «Куда ехать» уже есть; иначе точки без окон. */
 function mapItems() {
-  var list = computeAllWindows();
+  var list = typeof computeAllWindows === 'function' ? computeAllWindows() : null;
   if (list) return list;
   return allPoints().map(function (point) { return { point: point, window: undefined }; });
 }
 
 function renderMap() {
+  if (typeof mapPosition !== 'function') return;
   initMap();
   var box = $('map-markers');
   if (!box) return;
   box.innerHTML = '';
 
   var items = mapItems();
-  var hasData = !!computeAllWindows();
+  var hasData = typeof computeAllWindows === 'function' && !!computeAllWindows();
   var selectedId = state.mapPoint || currentPoint().id;
 
   items.forEach(function (item) {
@@ -100,7 +101,7 @@ function renderMap() {
 
   renderMapInfo(items, selectedId, hasData);
   renderMapStatus(hasData);
-  renderClouds();
+  if (typeof renderClouds === 'function') renderClouds();
 }
 
 /** Словами для скринридера: «высокий шанс», «нет темноты», «нет данных». */

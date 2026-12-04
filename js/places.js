@@ -309,7 +309,7 @@ function placesChanged() {
   if (hadTonight || state.tab === 'tonight' || state.tab === 'map') loadTonight(true);
   // OVATION сохраняется по точкам, что были при загрузке: у нового места его ещё нет.
   if (state.ov && typeof loadOvation === 'function') loadOvation(true).then(renderDerived);
-  renderMap();
+  if (typeof renderMap === 'function') renderMap();
 }
 
 /** Раздел «Мои места» в настройках: список с кнопками удаления. */

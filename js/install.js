@@ -53,7 +53,7 @@ function installMode(env) {
 function isInAppBrowser() {
   var ua = navigator.userAgent || '';
   return /FBAN|FBAV|Instagram|VKClient|Telegram|MicroMessenger|Line\//.test(ua) ||
-    (isIOS() && !/Safari\//.test(ua));
+    (typeof isIOS === 'function' && isIOS() && !/Safari\//.test(ua));
 }
 
 function firstVisitSession() {
@@ -62,13 +62,13 @@ function firstVisitSession() {
 
 function installEnv() {
   return {
-    standalone: isStandalone(),
+    standalone: typeof isStandalone === 'function' ? isStandalone() : false,
     // Класс заставки живёт секунды (её можно пропустить, при «уменьшить движение» её нет) —
     // признак первого визита берём из сеанса.
     firstVisit: firstVisitSession() || document.documentElement.classList.contains('has-splash'),
     dismissedAt: installDismissedAt(),
     now: Date.now(),
-    ios: isIOS() && !isInAppBrowser(),
+    ios: typeof isIOS === 'function' && isIOS() && !isInAppBrowser(),
     canPrompt: !!installPrompt
   };
 }

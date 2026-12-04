@@ -143,7 +143,10 @@ function showTab(id, historyMode) {
   // Данные второй вкладки грузятся при первом открытии, а не при старте.
   // Карта и «Куда ехать» опираются на одни и те же данные по семи точкам.
   if ((id === 'tonight' || id === 'map') && !state.tonight && !state.tonightLoading) loadTonight();
-  if (id === 'map') { renderMap(); loadCloudGrid(false); }
+  if (id === 'map') {
+    if (typeof renderMap === 'function') renderMap();
+    if (typeof loadCloudGrid === 'function') loadCloudGrid(false);
+  }
   if (id === 'tonight') { loadOutlook(false); loadHistory(false); loadAccuracy(false); }
   // Состояние service worker и разрешения могло измениться — показываем актуальное.
   if (id === 'settings') {
@@ -202,7 +205,7 @@ function initTabs() {
 
 function renderVerdict() {
   var v = computeVerdict(state.kp, state.cloud);
-  checkHighChance(v);
+  if (typeof checkHighChance === 'function') checkHighChance(v);
 
   if (!v) {
     setState('verdict-card', 'error');
@@ -447,7 +450,7 @@ function selectPoint(id) {
 
   // Если по новой точке есть сохранённые данные, они уже на экране.
   renderDerived();
-  renderMap();
+  if (typeof renderMap === 'function') renderMap();
 }
 
 /** Всё, что считается из уже загруженных данных. */
@@ -457,7 +460,7 @@ function renderDerived() {
   // Если на экране сохранённые данные этой точки — считаем по ним.
   if (!(state.cloudPending && !state.cloud)) {
     renderVerdict();
-    renderWindow();
+    if (typeof renderWindow === 'function') renderWindow();
   }
   // Ночная вкладка опирается на общий прогноз Kp: если он обновился,
   // её оценки надо пересчитать. Но только когда данные уже загружены.
@@ -555,14 +558,15 @@ function refreshAll() {
   });
   // OVATION и отметки очевидцев тоже влияют на вердикт (activityScore, verdictLevel), но приходят
   // позже — пересчитываем, когда пришли, не задерживая главное.
-  var tasks = [coreDone, loadOvation(false).then(renderDerived), loadReports(true).then(renderDerived)];
+  var tasks = [coreDone, loadOvation(false).then(renderDerived),
+    typeof loadReports === 'function' ? loadReports(true).then(renderDerived) : Promise.resolve()];
   // Лучшая ночь ближайших дней на главной считается по облачности всех точек.
-  tasks.push(loadTonight(false));
+  if (typeof loadTonight === 'function') tasks.push(loadTonight(false));
   // Сетка облаков — 90 точек, для Open-Meteo это 90 обращений: не чаще раза в час (loadCloudGrid
   // сама решает, пора ли) и только на открытой карте. Раньше она перезапрашивалась при каждом
   // обновлении — открытая весь день вкладка выбирала суточный лимит Open-Meteo на адрес, и
   // облачность и погода на «Сейчас» переставали загружаться.
-  if (state.cloudGrid && state.tab === 'map') tasks.push(loadCloudGrid(false));
+  if (state.cloudGrid && state.tab === 'map' && typeof loadCloudGrid === 'function') tasks.push(loadCloudGrid(false));
 
   // Загрузчики уже положили на экран сохранённые данные — вердикт и окно
   // считаем по ним сразу, не дожидаясь сети.

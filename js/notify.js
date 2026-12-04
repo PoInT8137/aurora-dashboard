@@ -195,10 +195,11 @@ function initNotifications() {
 /*  Вкладка «Уведомления»: проверка работоспособности                  */
 /* ------------------------------------------------------------------ */
 
+var CHECK_TONE = typeof TONE !== 'undefined' ? TONE : { ok: 'var(--ok)', mid: 'var(--mid)', bad: 'var(--bad)' };
 var CHECK_MARKS = {
-  ok:   { mark: '✓', tone: TONE.ok,  label: 'check.ok' },
-  warn: { mark: '!', tone: TONE.mid, label: 'check.warn' },
-  fail: { mark: '✕', tone: TONE.bad, label: 'check.fail' }
+  ok:   { mark: '✓', tone: CHECK_TONE.ok,  label: 'check.ok' },
+  warn: { mark: '!', tone: CHECK_TONE.mid, label: 'check.warn' },
+  fail: { mark: '✕', tone: CHECK_TONE.bad, label: 'check.fail' }
 };
 
 function isStandalone() {

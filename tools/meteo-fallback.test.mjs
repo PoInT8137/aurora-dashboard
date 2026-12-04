@@ -127,6 +127,17 @@ test('init не падает с ReferenceError, если один из моду�
   assert.doesNotThrow(() => ctx.init());
 });
 
+test('недогруз любого отдельного скрипта (core, now, clouds, map-tab, notify и др.) не роняет загрузку и init', async () => {
+  const { APP_PARTS } = await import('./app-sandbox.mjs');
+  const all = ['config.js', 'core.js', 'map.js', 'i18n.js', 'lang/ru.js', 'push.js', ...APP_PARTS, 'app.js'];
+  for (const drop of all) {
+    if (drop === 'app.js' || drop === 'i18n.js') continue;
+    const sources = all.filter(f => f !== drop).map(f => [f, read(f)]);
+    const ctx = loadApp(sources, { now: Date.parse('2026-11-20T21:00:00Z'), fetch: async () => json(CLOUD) });
+    assert.doesNotThrow(() => ctx.init(), 'не должен падать при отсутствии ' + drop);
+  }
+});
+
 test('версия в подвале совпадает с версией кэша service worker; новая версия перезагружает страницу один раз', () => {
   const { ctx } = page(() => json({}));
   const sw = /CACHE_VERSION = '([^']+)'/.exec(read('sw.js'))[1];

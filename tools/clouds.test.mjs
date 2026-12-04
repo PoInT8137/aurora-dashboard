@@ -257,8 +257,8 @@ test('разметка: холст под точками и без нажати�
 
 test('данные грузятся только при открытии карты и обновляются вместе с остальными, если уже загружены', () => {
   const src = read('js/page.js');
-  assert.match(src, /if \(id === 'map'\) \{ renderMap\(\); loadCloudGrid\(false\); \}/);
-  assert.match(src, /if \(state\.cloudGrid && state\.tab === 'map'\) tasks\.push\(loadCloudGrid\(false\)\);/,
+  assert.match(src, /if \(id === 'map'\) \{\s*if \(typeof renderMap === 'function'\) renderMap\(\);\s*if \(typeof loadCloudGrid === 'function'\) loadCloudGrid\(false\);\s*\}/);
+  assert.match(src, /if \(state\.cloudGrid && state\.tab === 'map' && typeof loadCloudGrid === 'function'\) tasks\.push\(loadCloudGrid\(false\)\);/,
     'общее обновление не перезапрашивает сетку чаще раза в час и только на открытой карте');
   assert.doesNotMatch(src, /loadCloudGrid\(true\)/);
   assert.doesNotMatch(read('app.js'), /loadCloudGrid/, 'не при старте');

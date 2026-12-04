@@ -8,7 +8,7 @@
 /* ------------------------------------------------------------------ */
 
 /* Версия сайта — та же, что у кэша service worker (sw.js, CACHE_VERSION): видна в подвале. */
-var APP_VERSION = 'v85';
+var APP_VERSION = 'v86';
 
 var CONFIG = {
   tz: 'Europe/Moscow',
@@ -50,7 +50,7 @@ var CONFIG = {
    * Перекрёстная проверка на противоречивость (CLOUD_CONFLICT_LIMIT)
    * оставлена как страховка на случай, если и здесь поля разойдутся.
    */
-  weatherModel: WEATHER_MODEL   // значение — в core.js: одна модель для сайта и сервера уведомлений
+  weatherModel: typeof WEATHER_MODEL !== 'undefined' ? WEATHER_MODEL : 'icon_eu'   // значение в core.js; запасное, если core.js не загрузился
 };
 
 /** Название модели для подписи в карточке: model.<id> в словарях, иначе сам идентификатор. */

@@ -230,7 +230,7 @@ function loadTonight(force) {
 
       state.tonight = null;
       showError('best-error', 'best.error', err);
-      renderMap();
+      if (typeof renderMap === 'function') renderMap();
       setState('best-card', 'error');
       setState('places-card', 'error');
       setState('nights-card', 'error');
@@ -459,7 +459,7 @@ function renderTonight() {
 
   renderBest(list);
   renderPlaces(list);
-  renderMap();
+  if (typeof renderMap === 'function') renderMap();
 
   var age = state.tonight.stale;
   applyFreshness('best-card', 'best-stale', age, 'lead.calc_saved');
