@@ -4,12 +4,24 @@
 //   murmansk | teriberka | monchegorsk | lovozero | kirovsk | apatity | kandalaksha
 // Можно указать язык через запятую, например: teriberka,en
 
-const WIDGET_VER = 'v89';
+const WIDGET_VER = 'v90';
 const API_BASE = 'https://aurora-push.aurora-murmansk.workers.dev/widget';
 const BUG_URL = 'https://aurora-push.aurora-murmansk.workers.dev/widget-bug';
 const DEFAULT_POINT = 'murmansk';
-const VALID_POINTS = ['murmansk', 'teriberka', 'monchegorsk', 'lovozero', 'kirovsk', 'apatity', 'kandalaksha'];
+
+const POINTS_META = {
+  murmansk:    { lat: 68.9678, lon: 33.0992, thr: 3.0, names: { ru: 'Мурманск',   en: 'Murmansk',    zh: '摩尔曼斯克' } },
+  teriberka:   { lat: 69.1609, lon: 35.1453, thr: 3.0, names: { ru: 'Териберка',  en: 'Teriberka',   zh: '捷里别尔卡' } },
+  monchegorsk: { lat: 67.9397, lon: 32.8739, thr: 3.5, names: { ru: 'Мончегорск', en: 'Monchegorsk', zh: '蒙切哥尔斯克' } },
+  lovozero:    { lat: 68.0056, lon: 35.0187, thr: 3.6, names: { ru: 'Ловозеро',   en: 'Lovozero',    zh: '洛沃泽罗' } },
+  kirovsk:     { lat: 67.6148, lon: 33.6727, thr: 3.7, names: { ru: 'Кировск',    en: 'Kirovsk',     zh: '基洛夫斯克' } },
+  apatity:     { lat: 67.5827, lon: 33.4134, thr: 3.7, names: { ru: 'Апатиты',    en: 'Apatity',     zh: '阿帕季特' } },
+  kandalaksha: { lat: 67.1512, lon: 32.4128, thr: 3.8, names: { ru: 'Кандалакша', en: 'Kandalaksha', zh: '坎达拉克沙' } }
+};
+const VALID_POINTS = Object.keys(POINTS_META);
 const VALID_LANGS = ['ru', 'en', 'zh'];
+const SNOW_CODES = new Set([71, 73, 75, 77, 85, 86]);
+const RAIN_CODES = new Set([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99]);
 
 const LABELS = {
   ru: {
@@ -22,7 +34,19 @@ const LABELS = {
     noData: 'Нет данных',
     noDataHint: 'Проверьте сеть и нажмите на виджет',
     widgetErr: 'Aurora · ошибка виджета',
-    dark: { full: 'Ночь', twilight: 'Сумерки', light: 'Светло' }
+    status: { high: 'Высокий шанс', mid: 'Средний шанс', low: 'Низкий шанс' },
+    light: 'Сейчас светло, сияния не видно',
+    highDark: 'Темно, ясно · смотрите на север',
+    highTwilight: 'Сумерки · яркое сияние уже заметно',
+    midCloudy: 'Шанс есть, но мешают облака',
+    midClear: 'Слабое сияние возможно вдали от огней',
+    lowCloudy: 'Плотная облачность',
+    lowCalm: 'Спокойное магнитное поле',
+    weather: {
+      snow3: 'Сильный снег', snow2: 'Снегопад', snow1: 'Небольшой снег',
+      rain3: 'Ливень', rain2: 'Дождь', rain1: 'Небольшой дождь',
+      fog: 'Туман', overcast: 'Пасмурно', partly: 'Переменная', clear: 'Ясно'
+    }
   },
   en: {
     clouds: 'Clouds',
@@ -34,7 +58,19 @@ const LABELS = {
     noData: 'No data',
     noDataHint: 'Check connection and tap widget',
     widgetErr: 'Aurora · widget error',
-    dark: { full: 'Night', twilight: 'Twilight', light: 'Daylight' }
+    status: { high: 'High chance', mid: 'Moderate chance', low: 'Low chance' },
+    light: 'Too bright to see aurora',
+    highDark: 'Dark and clear · look north',
+    highTwilight: 'Twilight · bright aurora may show',
+    midCloudy: 'Possible, but clouds are in the way',
+    midClear: 'Faint aurora possible away from lights',
+    lowCloudy: 'Heavy cloud cover',
+    lowCalm: 'Quiet geomagnetic activity',
+    weather: {
+      snow3: 'Heavy snow', snow2: 'Snowfall', snow1: 'Light snow',
+      rain3: 'Heavy rain', rain2: 'Rain', rain1: 'Light rain',
+      fog: 'Fog', overcast: 'Overcast', partly: 'Partly cloudy', clear: 'Clear sky'
+    }
   },
   zh: {
     clouds: '云量',
@@ -46,7 +82,19 @@ const LABELS = {
     noData: '暂无数据',
     noDataHint: '请检查网络并点击小组件',
     widgetErr: 'Aurora · 小组件错误',
-    dark: { full: '夜间', twilight: '暮光', light: '白天' }
+    status: { high: '机会较高', mid: '机会中等', low: '机会较低' },
+    light: '天色较亮，暂时看不到极光',
+    highDark: '夜空晴朗 · 请朝北看',
+    highTwilight: '暮光时段 · 较亮极光可能可见',
+    midCloudy: '有机会，但云层较厚',
+    midClear: '远离灯光可能看到微弱极光',
+    lowCloudy: '云层较厚',
+    lowCalm: '地磁活动较平静',
+    weather: {
+      snow3: '暴雪', snow2: '中雪', snow1: '小雪',
+      rain3: '大雨', rain2: '降雨', rain1: '小雨',
+      fog: '有雾', overcast: '阴天', partly: '多云', clear: '晴朗'
+    }
   }
 };
 
@@ -59,6 +107,11 @@ const ACCENT = {
 
 function isNum(v) {
   return typeof v === 'number' && isFinite(v);
+}
+
+function toNum(v) {
+  const n = typeof v === 'number' ? v : Number(v);
+  return Number.isFinite(n) ? n : null;
 }
 
 function isValidPayload(d) {
@@ -96,10 +149,6 @@ function cachePath(point, lang) {
   return FileManager.local().joinPath(cacheDir(), point + '_' + lang + '.json');
 }
 
-function sleep(ms) {
-  return new Promise(resolve => Timer.schedule(ms, false, resolve));
-}
-
 // Отправка баг-репорта в Telegram-бот (вызывается ПОСЛЕ Script.setWidget, замок ставится только при 2xx).
 async function reportBug(point, msg, detail) {
   try {
@@ -130,15 +179,183 @@ async function reportBug(point, msg, detail) {
   } catch (e) { /* сбой репорта не мешает виджету */ }
 }
 
-async function fetchOnce(url) {
+async function loadJson(url, timeoutSec) {
   const req = new Request(url);
-  req.timeoutInterval = 4.5;
+  req.timeoutInterval = timeoutSec || 6;
   req.headers = { 'Cache-Control': 'no-cache' };
-  const data = await req.loadJSON();
-  if (!isValidPayload(data)) {
-    throw new Error('invalid_widget_json');
+  return await req.loadJSON();
+}
+
+// Высота Солнца (градусы) для расчёта темноты при прямом запросе без Worker.
+function solarAltitude(date, lat, lon) {
+  const rad = Math.PI / 180;
+  const d = (date.getTime() - Date.UTC(2000, 0, 1, 12)) / 86400000;
+  const g = (357.529 + 0.98560028 * d) * rad;
+  const q = 280.459 + 0.98564736 * d;
+  const L = (q + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)) * rad;
+  const eps = (23.439 - 0.00000036 * d) * rad;
+  const dec = Math.asin(Math.sin(eps) * Math.sin(L));
+  const ra = Math.atan2(Math.cos(eps) * Math.sin(L), Math.cos(L)) / rad;
+  const gmst = (18.697374558 + 24.06570982441908 * d) % 24;
+  const ha = (((gmst * 15 + lon - ra) % 360) + 540) % 360 - 180;
+  const sinAlt = Math.sin(lat * rad) * Math.sin(dec) + Math.cos(lat * rad) * Math.cos(dec) * Math.cos(ha * rad);
+  return Math.asin(Math.max(-1, Math.min(1, sinAlt))) / rad;
+}
+
+// Простая оценка фазы Луны для прямого fallback (новолуние 6 янв 2000).
+function approxMoon(nowMs, dark) {
+  const synodic = 29.53058867;
+  const days = (nowMs - Date.UTC(2000, 0, 6, 18, 14)) / 86400000;
+  const phase = ((days % synodic) + synodic) % synodic / synodic;
+  const illum = Math.round((1 - Math.cos(phase * Math.PI * 2)) / 2 * 100);
+  return { up: dark !== 'light' && illum >= 12, illum, waxing: phase < 0.5 };
+}
+
+function readPrecipDirect(cur) {
+  if (!cur) return { type: 'none', intensity: 0 };
+  const code = toNum(cur.weather_code);
+  const snow = toNum(cur.snowfall);
+  const rain = toNum(cur.rain);
+  if ((snow !== null && snow >= 0.05) || (code !== null && SNOW_CODES.has(code))) {
+    let intensity = 1;
+    if ((snow !== null && snow >= 1.5) || code === 75 || code === 86) intensity = 3;
+    else if ((snow !== null && snow >= 0.4) || code === 73) intensity = 2;
+    return { type: 'snow', intensity };
   }
-  return data;
+  if ((rain !== null && rain >= 0.05) || (code !== null && RAIN_CODES.has(code))) {
+    let intensity = 1;
+    if ((rain !== null && rain >= 4) || code === 65 || code === 82 || code === 95 || code === 96 || code === 99) intensity = 3;
+    else if ((rain !== null && rain >= 1) || code === 55 || code === 63 || code === 67 || code === 81) intensity = 2;
+    return { type: 'rain', intensity };
+  }
+  if (code === 45 || code === 48) return { type: 'fog', intensity: code === 48 ? 2 : 1 };
+  return { type: 'none', intensity: 0 };
+}
+
+function effCloud(low, mid, high, total) {
+  const l = toNum(low), m = toNum(mid), h = toNum(high);
+  if (l !== null || m !== null || h !== null) {
+    const t = (1 - (l || 0) / 100) * (1 - (m || 0) * 0.8 / 100) * (1 - (h || 0) * 0.35 / 100);
+    return Math.round((1 - t) * 100);
+  }
+  const tot = toNum(total);
+  return tot !== null ? Math.round(tot) : null;
+}
+
+// Запасной прямой путь (Open-Meteo + NOAA), если workers.dev заблокирован провайдером в РФ.
+async function loadDirectFallback(pointId, lang) {
+  const meta = POINTS_META[pointId] || POINTS_META.murmansk;
+  const L = LABELS[lang] || LABELS.ru;
+  const nowMs = Date.now();
+
+  const omUrl = 'https://api.open-meteo.com/v1/forecast'
+    + '?latitude=' + meta.lat + '&longitude=' + meta.lon
+    + '&current=cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,temperature_2m,weather_code,snowfall,rain'
+    + '&hourly=cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high&forecast_hours=4'
+    + '&models=icon_eu&timezone=UTC';
+  const kpUrl = 'https://services.swpc.noaa.gov/json/planetary_k_index_1m.json';
+  const bzUrl = 'https://services.swpc.noaa.gov/products/summary/solar-wind-mag-field.json';
+
+  const [omRes, kpRes, bzRes] = await Promise.allSettled([
+    loadJson(omUrl, 7),
+    loadJson(kpUrl, 7),
+    loadJson(bzUrl, 6)
+  ]);
+
+  const om = omRes.status === 'fulfilled' ? omRes.value : null;
+  const kpArr = kpRes.status === 'fulfilled' ? kpRes.value : null;
+  const bzObj = bzRes.status === 'fulfilled' ? bzRes.value : null;
+
+  if (!om && !kpArr) throw new Error('direct_sources_unavailable');
+
+  const cur = om && om.current;
+  const cloud = cur ? effCloud(cur.cloud_cover_low, cur.cloud_cover_mid, cur.cloud_cover_high, cur.cloud_cover) : null;
+  const temp = cur && toNum(cur.temperature_2m) !== null ? Math.round(toNum(cur.temperature_2m)) : null;
+  const precip = readPrecipDirect(cur);
+
+  const hours = [];
+  if (om && om.hourly && Array.isArray(om.hourly.time)) {
+    for (let i = 0; i < om.hourly.time.length && hours.length < 4; i++) {
+      const iso = String(om.hourly.time[i]).replace(' ', 'T') + 'Z';
+      const ts = Date.parse(iso);
+      const hc = effCloud(
+        om.hourly.cloud_cover_low && om.hourly.cloud_cover_low[i],
+        om.hourly.cloud_cover_mid && om.hourly.cloud_cover_mid[i],
+        om.hourly.cloud_cover_high && om.hourly.cloud_cover_high[i],
+        om.hourly.cloud_cover && om.hourly.cloud_cover[i]
+      );
+      if (isFinite(ts) && hc !== null) hours.push({ at: ts, cloud: hc });
+    }
+  }
+
+  let kp = null;
+  if (Array.isArray(kpArr) && kpArr.length) {
+    for (let i = kpArr.length - 1; i >= 0; i--) {
+      const v = toNum(kpArr[i] && (kpArr[i].estimated_kp ?? kpArr[i].kp_index));
+      if (v !== null) { kp = Math.round(v * 10) / 10; break; }
+    }
+  }
+
+  let bz = null;
+  const bzRow = Array.isArray(bzObj) ? bzObj[0] : bzObj;
+  if (bzRow && toNum(bzRow.bz_gsm) !== null) bz = Math.round(toNum(bzRow.bz_gsm) * 10) / 10;
+
+  const alt = solarAltitude(new Date(nowMs), meta.lat, meta.lon);
+  const dark = alt <= -12 ? 'full' : (alt <= -6 ? 'twilight' : 'light');
+
+  const thr = meta.thr;
+  let level = 'low';
+  if (dark !== 'light') {
+    const actHigh = (kp !== null && kp >= thr) || (bz !== null && bz <= -10);
+    const actMid = (kp !== null && kp >= thr - 1) || (bz !== null && bz <= -5);
+    const skyClear = cloud === null || cloud <= 35;
+    const skyPart = cloud === null || cloud <= 65;
+    if (actHigh && skyClear && dark === 'full') level = 'high';
+    else if ((actHigh && skyPart) || (actMid && skyClear)) level = 'mid';
+  }
+
+  let aurora = 0;
+  if (dark !== 'light') {
+    if (kp !== null && kp >= 6.5) aurora = 4;
+    else if ((kp !== null && kp >= 5.0) || (level === 'high' && bz !== null && bz <= -8)) aurora = 3;
+    else if (level === 'high' || (kp !== null && kp >= thr)) aurora = 2;
+    else if (level === 'mid' || (kp !== null && kp >= thr - 0.8) || (bz !== null && bz <= -5)) aurora = 1;
+  }
+
+  const hint = dark === 'light' ? L.light
+    : (level === 'high' ? (dark === 'full' ? L.highDark : L.highTwilight)
+    : (level === 'mid' ? (cloud !== null && cloud > 65 ? L.midCloudy : L.midClear)
+    : (cloud !== null && cloud > 65 ? L.lowCloudy : L.lowCalm)));
+
+  const w = L.weather;
+  const weatherLabel = precip.type === 'snow' ? (precip.intensity >= 3 ? w.snow3 : (precip.intensity === 2 ? w.snow2 : w.snow1))
+    : precip.type === 'rain' ? (precip.intensity >= 3 ? w.rain3 : (precip.intensity === 2 ? w.rain2 : w.rain1))
+    : precip.type === 'fog' ? w.fog
+    : (cloud !== null && cloud >= 80 ? w.overcast : (cloud !== null && cloud >= 30 ? w.partly : w.clear));
+
+  return {
+    v: 1,
+    schema: 2,
+    point: { id: pointId, name: meta.names[lang] || meta.names.ru },
+    level,
+    status: L.status[level] || L.status.low,
+    hint,
+    weatherLabel,
+    kp,
+    kpThreshold: thr,
+    bz,
+    cloud,
+    temp,
+    precip,
+    aurora,
+    moon: approxMoon(nowMs, dark),
+    hours,
+    dark,
+    reports: 0,
+    stale: false,
+    updatedAt: nowMs,
+    url: 'https://auroramurmansk.ru/#point=' + pointId
+  };
 }
 
 async function loadData(point, lang) {
@@ -146,26 +363,33 @@ async function loadData(point, lang) {
   const path = cachePath(point, lang);
   const url = API_BASE + '?point=' + encodeURIComponent(point) + '&lang=' + encodeURIComponent(lang);
 
-  let lastErr = null;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const data = await fetchOnce(url);
-      fm.writeString(path, JSON.stringify(data));
-      return { data, offline: false, fetchErr: null };
-    } catch (e) {
-      lastErr = e;
-      if (attempt === 0) await sleep(350);
-    }
+  let workerErr = null;
+  try {
+    const data = await loadJson(url, 5.5);
+    if (!isValidPayload(data)) throw new Error('invalid_widget_json');
+    fm.writeString(path, JSON.stringify(data));
+    return { data, offline: false, fetchErr: null };
+  } catch (e) {
+    workerErr = e;
   }
 
-  let cached = null;
-  if (fm.fileExists(path)) {
-    try {
-      const parsed = JSON.parse(fm.readString(path));
-      if (isValidPayload(parsed)) cached = parsed;
-    } catch (e) { /* повреждённый кэш игнорируем */ }
+  // Если workers.dev заблокирован провайдером или не ответил -> идём напрямую в Open-Meteo + NOAA!
+  try {
+    const direct = await loadDirectFallback(point, lang);
+    fm.writeString(path, JSON.stringify(direct));
+    return { data: direct, offline: false, fetchErr: null };
+  } catch (directErr) {
+    let cached = null;
+    if (fm.fileExists(path)) {
+      try {
+        const parsed = JSON.parse(fm.readString(path));
+        if (isValidPayload(parsed)) cached = parsed;
+      } catch (e) { /* повреждённый кэш игнорируем */ }
+    }
+    const reason = 'worker: ' + ((workerErr && workerErr.message) || workerErr)
+      + ' | direct: ' + ((directErr && directErr.message) || directErr);
+    return { data: cached, offline: true, fetchErr: new Error(reason) };
   }
-  return { data: cached, offline: true, fetchErr: lastErr };
 }
 
 function fmtNum(v, lang) {
@@ -262,7 +486,6 @@ function drawMoon(ctx, w, h, moon, cloud, dark) {
   const r = w > 500 ? 15 : 11;
   const dim = cloud > 80 ? 0.45 : (cloud > 45 ? 0.72 : 1);
 
-  // Мягкое 5-слойное лунное гало без резких колец
   [4.4, 3.3, 2.4, 1.7, 1.25].forEach((mult, idx) => {
     const a = (0.035 + idx * 0.028) * dim;
     ctx.setFillColor(new Color('#cce6ff', a));
@@ -300,7 +523,6 @@ function drawStars(ctx, w, h, cloud, dark, rng) {
   }
 }
 
-// Шёлковая замкнутая волна сияния без «бусин» и «забора»
 function drawAuroraWave(ctx, w, baseY, amp, heightUp, colorHex, alpha, phase) {
   const segs = 44;
   const stepX = w / segs;
@@ -310,7 +532,6 @@ function drawAuroraWave(ctx, w, baseY, amp, heightUp, colorHex, alpha, phase) {
     ys.push(baseY + Math.sin(t * 7.2 + phase) * amp + Math.cos(t * 3.8 - phase * 0.7) * (amp * 0.45));
   }
 
-  // 5 мягких вложенных шлейфов снизу вверх (создают гладкий вертикальный градиент занавеса!)
   const layers = [
     { up: heightUp * 1.45, down: heightUp * 0.16, a: alpha * 0.14 },
     { up: heightUp * 1.05, down: heightUp * 0.12, a: alpha * 0.20 },
@@ -365,7 +586,6 @@ function drawClouds(ctx, w, h, cloud, dark, aurora) {
   const topTint = dark === 'light' ? '#eef6ff' : (aurora >= 2 ? '#6ee8d8' : '#8cb8e4');
   const bodyCol = dark === 'light' ? '#c8ddf0' : '#193354';
 
-  // Пушистая слоистая облачность без резких овалов
   const puffs = [
     [-0.08, 0.04, 0.34, 0.20], [0.12, -0.02, 0.36, 0.22], [0.36, 0.03, 0.38, 0.21],
     [0.58, -0.03, 0.36, 0.22], [0.76, 0.05, 0.34, 0.20], [0.02, 0.14, 0.38, 0.19],
@@ -398,10 +618,8 @@ function drawPrecip(ctx, w, h, precip, rng) {
       const y = rng() * h * 0.94;
       const depth = rng();
       const r = 1.1 + depth * (intensity === 3 ? 3.0 : 2.3);
-      // Приглушаем яркость снежинок в верхней текстовой зоне для чёткой читаемости
       const textFade = y < h * 0.46 ? 0.58 : 1;
       const alpha = (0.28 + depth * 0.58) * textFade;
-      // Мягкий двойной ореол чистой снежинки (без палок-хвостов)
       ctx.setFillColor(new Color('#e8f4ff', alpha * 0.24));
       ctx.fillEllipse(new Rect(x - r * 2.1, y - r * 2.1, r * 4.2, r * 4.2));
       ctx.setFillColor(new Color('#ffffff', alpha));
@@ -505,7 +723,6 @@ function renderSceneImage(data, family) {
   drawHills(ctx, w, h, dark, aurora, rng);
   drawPrecip(ctx, w, h, precip, rng);
 
-  // Мягкая верхняя тень для идеальной читаемости текста на яркой буре
   for (let i = 0; i < 8; i++) {
     const a = 0.22 * (1 - i / 8);
     ctx.setFillColor(new Color('#050c18', a));
@@ -608,7 +825,6 @@ function weatherSymbolName(data) {
   return cl > 60 ? 'cloud.moon.fill' : 'moon.stars.fill';
 }
 
-// Расчёт равной ширины плиток по ширине экрана iPhone (без пустой дыры справа)
 function metricBoxWidth(family) {
   const sw = (Device.screenSize && Device.screenSize().width) || 390;
   if (family === 'small') {
@@ -699,7 +915,7 @@ function buildLockRectangular(data, lang) {
   return w;
 }
 
-function buildHomeWidget(data, lang, offline, family) {
+function buildHomeWidget(data, lang, offline, family, errText) {
   const w = new ListWidget();
   const L = LABELS[lang] || LABELS.ru;
   const accentHex = !data ? ACCENT.low : (data.dark === 'light' ? ACCENT.light : (ACCENT[data.level] || ACCENT.low));
@@ -717,6 +933,13 @@ function buildHomeWidget(data, lang, offline, family) {
     const h = w.addText(L.noDataHint);
     h.font = Font.regularSystemFont(12);
     h.textColor = new Color('#b5cde6');
+    if (errText) {
+      w.addSpacer(6);
+      const d = w.addText(String(errText).slice(0, 90));
+      d.font = Font.regularSystemFont(9.5);
+      d.textColor = new Color('#8ea8c7');
+      d.lineLimit = 2;
+    }
     return w;
   }
 
@@ -763,7 +986,6 @@ function buildHomeWidget(data, lang, offline, family) {
     return w;
   }
 
-  // Medium (4x2) и Large (4x4): фиксированная правая колонка + гибкая левая
   const topRow = w.addStack();
   topRow.topAlignContent();
 
@@ -806,7 +1028,6 @@ function buildHomeWidget(data, lang, offline, family) {
 
   topRow.addSpacer(6);
 
-  // Правая колонка с фиксированной шириной (не сжимает левую колонку!)
   const rightCol = topRow.addStack();
   rightCol.layoutVertically();
   rightCol.size = new Size(92, 0);
@@ -840,7 +1061,6 @@ function buildHomeWidget(data, lang, offline, family) {
   timeEl.lineLimit = 1;
   timeEl.minimumScaleFactor = 0.75;
 
-  // Сегментированная шкала Kp с порогом (помещается даже на iPhone SE)
   w.addSpacer(7);
   const kpRow = w.addStack();
   kpRow.centerAlignContent();
@@ -857,7 +1077,6 @@ function buildHomeWidget(data, lang, offline, family) {
 
   w.addSpacer();
 
-  // Нижний ряд: 3 равные стеклянные плитки на всю ширину
   const kpText = fmtNum(data.kp, lang);
   const bzSouth = isNum(data.bz) && data.bz <= -5;
   const bzText = isNum(data.bz) ? fmtNum(data.bz, lang) + ' ' + L.nt : '-';
@@ -871,7 +1090,6 @@ function buildHomeWidget(data, lang, offline, family) {
   row.addSpacer(8);
   addMetricBox(row, weatherSymbolName(data), L.clouds, cloudText, '#eef6ff', boxW, false);
 
-  // Large: лента облачности на ближайшие 4 часа
   const validHours = Array.isArray(data.hours)
     ? data.hours.filter(item => item && isNum(item.at) && isNum(item.cloud)).slice(0, 4)
     : [];
@@ -928,7 +1146,7 @@ async function run() {
     } else if (family === 'accessoryRectangular') {
       widget = buildLockRectangular(data, lang);
     } else {
-      widget = buildHomeWidget(data, lang, offline, family);
+      widget = buildHomeWidget(data, lang, offline, family, fetchErr && fetchErr.message);
     }
 
     if (config.runsInWidget) {
@@ -937,7 +1155,6 @@ async function run() {
       await widget.presentMedium();
     }
 
-    // Баг-репорт шлём ПОСЛЕ отрисовки виджета, чтобы не задерживать WidgetKit.
     if (fetchErr) {
       const msg = String((fetchErr && fetchErr.message) || fetchErr);
       if (!/offline|not connected/i.test(msg)) {
