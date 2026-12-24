@@ -4,7 +4,9 @@
 //   murmansk | teriberka | monchegorsk | lovozero | kirovsk | apatity | kandalaksha
 // Можно указать язык через запятую, например: teriberka,en
 
+const WIDGET_VER = 'v89';
 const API_BASE = 'https://aurora-push.aurora-murmansk.workers.dev/widget';
+const BUG_URL = 'https://aurora-push.aurora-murmansk.workers.dev/widget-bug';
 const DEFAULT_POINT = 'murmansk';
 const VALID_POINTS = ['murmansk', 'teriberka', 'monchegorsk', 'lovozero', 'kirovsk', 'apatity', 'kandalaksha'];
 const VALID_LANGS = ['ru', 'en', 'zh'];
@@ -16,10 +18,11 @@ const LABELS = {
     nextHours: 'Небо в ближайшие часы',
     threshold: 'порог',
     nt: 'нТл',
-    offline: 'офлайн',
+    cached: 'кэш',
     noData: 'Нет данных',
     noDataHint: 'Проверьте сеть и нажмите на виджет',
-    dark: { full: 'Темно', twilight: 'Сумерки', light: 'Светло' }
+    widgetErr: 'Aurora · ошибка виджета',
+    dark: { full: 'Ночь', twilight: 'Сумерки', light: 'Светло' }
   },
   en: {
     clouds: 'Clouds',
@@ -27,10 +30,11 @@ const LABELS = {
     nextHours: 'Sky next hours',
     threshold: 'thr',
     nt: 'nT',
-    offline: 'offline',
+    cached: 'cache',
     noData: 'No data',
     noDataHint: 'Check connection and tap widget',
-    dark: { full: 'Dark sky', twilight: 'Twilight', light: 'Daylight' }
+    widgetErr: 'Aurora · widget error',
+    dark: { full: 'Night', twilight: 'Twilight', light: 'Daylight' }
   },
   zh: {
     clouds: '云量',
@@ -38,26 +42,42 @@ const LABELS = {
     nextHours: '未来几小时云量',
     threshold: '阈值',
     nt: 'nT',
-    offline: '离线',
+    cached: '缓存',
     noData: '暂无数据',
     noDataHint: '请检查网络并点击小组件',
-    dark: { full: '黑夜', twilight: '暮光', light: '白天' }
+    widgetErr: 'Aurora · 小组件错误',
+    dark: { full: '夜间', twilight: '暮光', light: '白天' }
   }
 };
 
 const ACCENT = {
   high: '#4dffb8',
   mid: '#ffd166',
-  low: '#7aa2d4',
-  light: '#9ec5f0'
+  low: '#7cc4ff',
+  light: '#b8dcff'
 };
+
+function isNum(v) {
+  return typeof v === 'number' && isFinite(v);
+}
+
+function isValidPayload(d) {
+  return !!(d && d.v === 1 && d.point && typeof d.point.name === 'string');
+}
 
 function parseParams() {
   const raw = (args.widgetParameter || '').trim().toLowerCase();
   const parts = raw ? raw.split(/[,\s]+/).filter(Boolean) : [];
-  const point = VALID_POINTS.includes(parts[0]) ? parts[0] : DEFAULT_POINT;
+  let point = DEFAULT_POINT;
+  let lang = null;
 
-  let lang = VALID_LANGS.includes(parts[1]) ? parts[1] : null;
+  if (parts.length === 1 && VALID_LANGS.includes(parts[0])) {
+    lang = parts[0];
+  } else {
+    if (VALID_POINTS.includes(parts[0])) point = parts[0];
+    if (VALID_LANGS.includes(parts[1])) lang = parts[1];
+  }
+
   if (!lang) {
     const sys = (Device.language() || 'ru').slice(0, 2).toLowerCase();
     lang = VALID_LANGS.includes(sys) ? sys : 'ru';
@@ -65,11 +85,60 @@ function parseParams() {
   return { point, lang };
 }
 
-function cachePath(point, lang) {
+function cacheDir() {
   const fm = FileManager.local();
-  const dir = fm.joinPath(fm.cacheDirectory(), 'aurora-murmansk-widget');
+  const dir = fm.joinPath(fm.cacheDirectory(), 'aurora-murmansk-widget-v2');
   if (!fm.fileExists(dir)) fm.createDirectory(dir, true);
-  return fm.joinPath(dir, point + '_' + lang + '.json');
+  return dir;
+}
+
+function cachePath(point, lang) {
+  return FileManager.local().joinPath(cacheDir(), point + '_' + lang + '.json');
+}
+
+function sleep(ms) {
+  return new Promise(resolve => Timer.schedule(ms, false, resolve));
+}
+
+// Отправка баг-репорта в Telegram-бот (вызывается ПОСЛЕ Script.setWidget, замок ставится только при 2xx).
+async function reportBug(point, msg, detail) {
+  try {
+    const fm = FileManager.local();
+    const lockPath = fm.joinPath(cacheDir(), 'last_bug.txt');
+    const now = Date.now();
+    if (fm.fileExists(lockPath)) {
+      const prev = Number(fm.readString(lockPath) || '0');
+      if (isFinite(prev) && now - prev < 60 * 60 * 1000) return;
+    }
+    const req = new Request(BUG_URL);
+    req.method = 'POST';
+    req.timeoutInterval = 4;
+    req.headers = { 'Content-Type': 'application/json' };
+    req.body = JSON.stringify({
+      platform: 'ios',
+      v: WIDGET_VER,
+      point,
+      os: 'iOS ' + Device.systemVersion(),
+      msg: String(msg || 'unknown').slice(0, 250),
+      detail: String(detail || '').slice(0, 800)
+    });
+    await req.loadString();
+    const code = req.response && req.response.statusCode;
+    if (code >= 200 && code < 300) {
+      fm.writeString(lockPath, String(now));
+    }
+  } catch (e) { /* сбой репорта не мешает виджету */ }
+}
+
+async function fetchOnce(url) {
+  const req = new Request(url);
+  req.timeoutInterval = 4.5;
+  req.headers = { 'Cache-Control': 'no-cache' };
+  const data = await req.loadJSON();
+  if (!isValidPayload(data)) {
+    throw new Error('invalid_widget_json');
+  }
+  return data;
 }
 
 async function loadData(point, lang) {
@@ -77,54 +146,56 @@ async function loadData(point, lang) {
   const path = cachePath(point, lang);
   const url = API_BASE + '?point=' + encodeURIComponent(point) + '&lang=' + encodeURIComponent(lang);
 
-  try {
-    const req = new Request(url);
-    req.timeoutInterval = 10;
-    const data = await req.loadJSON();
-    if (data && data.v === 1 && data.point) {
+  let lastErr = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const data = await fetchOnce(url);
       fm.writeString(path, JSON.stringify(data));
-      return { data, offline: false };
+      return { data, offline: false, fetchErr: null };
+    } catch (e) {
+      lastErr = e;
+      if (attempt === 0) await sleep(350);
     }
-  } catch (e) {
-    // сеть недоступна, пробуем локальный кэш
   }
 
+  let cached = null;
   if (fm.fileExists(path)) {
     try {
-      const cached = JSON.parse(fm.readString(path));
-      return { data: cached, offline: true };
+      const parsed = JSON.parse(fm.readString(path));
+      if (isValidPayload(parsed)) cached = parsed;
     } catch (e) { /* повреждённый кэш игнорируем */ }
   }
-  return { data: null, offline: true };
+  return { data: cached, offline: true, fetchErr: lastErr };
 }
 
 function fmtNum(v, lang) {
-  if (typeof v !== 'number' || !isFinite(v)) return '-';
+  if (!isNum(v)) return '-';
   const s = v.toFixed(1);
   return lang === 'ru' ? s.replace('.', ',') : s;
 }
 
 function fmtTemp(v) {
-  if (typeof v !== 'number' || !isFinite(v)) return '';
+  if (!isNum(v)) return '--°';
   const r = Math.round(v);
   return (r > 0 ? '+' : '') + r + '°';
 }
 
 function fmtTime(ms) {
-  if (!ms) return '';
+  if (!isNum(ms) || ms <= 0) return '';
   const d = new Date(ms);
+  if (isNaN(d.getTime())) return '';
   const hh = String(d.getHours()).padStart(2, '0');
   const mm = String(d.getMinutes()).padStart(2, '0');
   return hh + ':' + mm;
 }
 
 function fmtHour(ms) {
-  if (!ms) return '';
+  if (!isNum(ms) || ms <= 0) return '';
   const d = new Date(ms);
+  if (isNaN(d.getTime())) return '';
   return String(d.getHours()).padStart(2, '0') + ':00';
 }
 
-// Простой детерминированный генератор (меняется раз в 15 минут)
 function makeRng(seed) {
   let s = (seed || 1337) % 2147483647;
   if (s <= 0) s += 2147483646;
@@ -156,18 +227,20 @@ function lerpColor(c1, c2, t) {
 function drawSkyGradient(ctx, w, h, dark, aurora) {
   let stops;
   if (dark === 'light') {
-    stops = ['#173252', '#234a73', '#2d5c88'];
+    stops = ['#1a3d66', '#2b5f92', '#4780b2'];
   } else if (dark === 'twilight') {
-    stops = ['#0b1630', '#1e214a', '#352a4c'];
+    stops = ['#111c3d', '#2d2859', '#543c64'];
+  } else if (aurora >= 4) {
+    stops = ['#0b0e28', '#19224d', '#114149'];
   } else if (aurora >= 3) {
-    stops = ['#040c16', '#072227', '#081322'];
+    stops = ['#071226', '#0c3040', '#124a52'];
   } else if (aurora >= 1) {
-    stops = ['#050c17', '#0a1d2d', '#09111f'];
+    stops = ['#071428', '#102d47', '#17425c'];
   } else {
-    stops = ['#050a13', '#0b1424', '#080e1a'];
+    stops = ['#081428', '#12294a', '#1d4166'];
   }
 
-  const steps = 40;
+  const steps = 48;
   for (let i = 0; i < steps; i++) {
     const t = i / (steps - 1);
     const col = t < 0.5
@@ -176,87 +249,140 @@ function drawSkyGradient(ctx, w, h, dark, aurora) {
     ctx.setFillColor(col);
     ctx.fillRect(new Rect(0, Math.floor((h / steps) * i), w, Math.ceil(h / steps) + 2));
   }
+
+  const glowColor = aurora >= 2 ? '#35d6e8' : (dark === 'twilight' ? '#9b7bff' : '#4a88c2');
+  ctx.setFillColor(new Color(glowColor, 0.14));
+  ctx.fillEllipse(new Rect(w * 0.12, h * 0.48, w * 0.9, h * 0.52));
+}
+
+function drawMoon(ctx, w, h, moon, cloud, dark) {
+  if (!moon || !moon.up || dark === 'light') return;
+  const cx = w * 0.66;
+  const cy = h * 0.25;
+  const r = w > 500 ? 15 : 11;
+  const dim = cloud > 80 ? 0.45 : (cloud > 45 ? 0.72 : 1);
+
+  // Мягкое 5-слойное лунное гало без резких колец
+  [4.4, 3.3, 2.4, 1.7, 1.25].forEach((mult, idx) => {
+    const a = (0.035 + idx * 0.028) * dim;
+    ctx.setFillColor(new Color('#cce6ff', a));
+    ctx.fillEllipse(new Rect(cx - r * mult, cy - r * mult, r * mult * 2, r * mult * 2));
+  });
+
+  if (cloud < 85) {
+    ctx.setFillColor(new Color('#f2f8ff', 0.94 * dim));
+    ctx.fillEllipse(new Rect(cx - r, cy - r, r * 2, r * 2));
+    const illum = isNum(moon.illum) ? moon.illum : 70;
+    if (illum < 82) {
+      const shift = (illum / 100) * r * 1.45 * (moon.waxing ? -1 : 1);
+      ctx.setFillColor(new Color('#0d1f3a', 0.96));
+      ctx.fillEllipse(new Rect(cx - r + shift, cy - r, r * 2, r * 2));
+    }
+  }
 }
 
 function drawStars(ctx, w, h, cloud, dark, rng) {
   if (dark === 'light') return;
-  const clearFactor = Math.max(0, 1 - (cloud || 0) / 100);
-  const twilightFactor = dark === 'twilight' ? 0.45 : 1;
-  const count = Math.round((w > 500 ? 75 : 40) * clearFactor * twilightFactor);
+  const clearFactor = Math.max(0.08, 1 - (cloud || 0) / 105);
+  const twi = dark === 'twilight' ? 0.5 : 1;
+  const count = Math.round((w > 500 ? 90 : 48) * clearFactor * twi);
   for (let i = 0; i < count; i++) {
     const x = rng() * w;
     const y = rng() * h * 0.68;
-    const r = 0.7 + rng() * 1.5;
-    const alpha = (0.25 + rng() * 0.65) * clearFactor * twilightFactor;
-    ctx.setFillColor(new Color('#e8f4ff', alpha));
+    const r = 0.6 + rng() * 1.4;
+    const alpha = (0.28 + rng() * 0.68) * clearFactor * twi;
+    ctx.setFillColor(new Color('#eef7ff', alpha));
     ctx.fillEllipse(new Rect(x - r, y - r, r * 2, r * 2));
+    if (i < 6 && clearFactor > 0.45) {
+      ctx.setFillColor(new Color('#bfe2ff', alpha * 0.28));
+      ctx.fillEllipse(new Rect(x - r * 3.2, y - r * 3.2, r * 6.4, r * 6.4));
+    }
   }
 }
 
-function drawAuroraRibbon(ctx, w, h, baseY, amp, thickness, colorHex, alpha, phase, verticalRays) {
-  const segs = 28;
+// Шёлковая замкнутая волна сияния без «бусин» и «забора»
+function drawAuroraWave(ctx, w, baseY, amp, heightUp, colorHex, alpha, phase) {
+  const segs = 44;
   const stepX = w / segs;
-
-  // Мягкие вертикальные лучи занавеса
-  if (verticalRays) {
-    for (let i = 0; i <= segs; i++) {
-      const x = i * stepX;
-      const wave = Math.sin(i * 0.36 + phase) * amp + Math.cos(i * 0.19 - phase) * (amp * 0.45);
-      const y = baseY + wave;
-      const rayH = thickness * (1.2 + 0.6 * Math.abs(Math.sin(i * 0.7 + phase)));
-      ctx.setFillColor(new Color(colorHex, alpha * 0.32));
-      ctx.fillRect(new Rect(x - stepX * 0.35, y - rayH, stepX * 0.7, rayH));
-    }
-  }
-
-  // Плавная волна сияния из перекрывающихся мягких эллипсов
+  const ys = [];
   for (let i = 0; i <= segs; i++) {
-    const x = i * stepX;
-    const wave = Math.sin(i * 0.36 + phase) * amp + Math.cos(i * 0.19 - phase) * (amp * 0.45);
-    const y = baseY + wave;
-    const rx = stepX * 1.35;
-    const ry = thickness * (0.65 + 0.35 * Math.sin(i * 0.45 + phase));
-    ctx.setFillColor(new Color(colorHex, alpha * 0.45));
-    ctx.fillEllipse(new Rect(x - rx, y - ry, rx * 2, ry * 2));
-    ctx.setFillColor(new Color(colorHex, alpha * 0.75));
-    ctx.fillEllipse(new Rect(x - rx * 0.65, y - ry * 0.45, rx * 1.3, ry * 0.9));
+    const t = i / segs;
+    ys.push(baseY + Math.sin(t * 7.2 + phase) * amp + Math.cos(t * 3.8 - phase * 0.7) * (amp * 0.45));
   }
+
+  // 5 мягких вложенных шлейфов снизу вверх (создают гладкий вертикальный градиент занавеса!)
+  const layers = [
+    { up: heightUp * 1.45, down: heightUp * 0.16, a: alpha * 0.14 },
+    { up: heightUp * 1.05, down: heightUp * 0.12, a: alpha * 0.20 },
+    { up: heightUp * 0.70, down: heightUp * 0.08, a: alpha * 0.26 },
+    { up: heightUp * 0.40, down: heightUp * 0.05, a: alpha * 0.34 },
+    { up: heightUp * 0.16, down: heightUp * 0.03, a: alpha * 0.46 }
+  ];
+
+  layers.forEach(L => {
+    const p = new Path();
+    p.move(new Point(0, ys[0] + L.down));
+    for (let i = 1; i <= segs; i++) {
+      p.addLine(new Point(i * stepX, ys[i] + L.down));
+    }
+    for (let i = segs; i >= 0; i--) {
+      const crest = 0.78 + 0.28 * Math.sin(i * 0.32 + phase * 1.3);
+      p.addLine(new Point(i * stepX, ys[i] - L.up * crest));
+    }
+    p.closeSubpath();
+    ctx.addPath(p);
+    ctx.setFillColor(new Color(colorHex, L.a));
+    ctx.fillPath();
+  });
 }
 
 function drawAurora(ctx, w, h, strength, cloud, rng) {
   if (!strength || strength <= 0) return;
-  const cloudDim = cloud > 75 ? 0.55 : (cloud > 45 ? 0.78 : 1);
+  const cloudDim = cloud > 80 ? 0.74 : (cloud > 45 ? 0.88 : 1);
   const p1 = rng() * 6.28;
   const p2 = rng() * 6.28;
 
   if (strength >= 4) {
-    // Мощная буря: розово-малиновые и фиолетовые всполохи по верху
-    drawAuroraRibbon(ctx, w, h, h * 0.22, h * 0.08, h * 0.16, '#ff6fae', 0.24 * cloudDim, p2 + 1.1, true);
-    drawAuroraRibbon(ctx, w, h, h * 0.30, h * 0.09, h * 0.20, '#9b7bff', 0.34 * cloudDim, p1 + 0.6, true);
-    drawAuroraRibbon(ctx, w, h, h * 0.42, h * 0.08, h * 0.18, '#35d6e8', 0.38 * cloudDim, p2, true);
-    drawAuroraRibbon(ctx, w, h, h * 0.50, h * 0.07, h * 0.15, '#4dffb8', 0.48 * cloudDim, p1, true);
+    drawAuroraWave(ctx, w, h * 0.34, h * 0.06, h * 0.34, '#ff6fae', 0.46 * cloudDim, p2 + 1.2);
+    drawAuroraWave(ctx, w, h * 0.44, h * 0.07, h * 0.36, '#9b7bff', 0.56 * cloudDim, p1 + 0.7);
+    drawAuroraWave(ctx, w, h * 0.54, h * 0.06, h * 0.30, '#35d6e8', 0.62 * cloudDim, p2);
+    drawAuroraWave(ctx, w, h * 0.62, h * 0.05, h * 0.22, '#4dffb8', 0.78 * cloudDim, p1);
   } else if (strength === 3) {
-    // Сильное сияние: зелёный + бирюзовый + фиолетовый верх
-    drawAuroraRibbon(ctx, w, h, h * 0.28, h * 0.08, h * 0.16, '#9b7bff', 0.26 * cloudDim, p2 + 0.5, true);
-    drawAuroraRibbon(ctx, w, h, h * 0.40, h * 0.08, h * 0.16, '#35d6e8', 0.30 * cloudDim, p1 + 0.2, true);
-    drawAuroraRibbon(ctx, w, h, h * 0.48, h * 0.06, h * 0.13, '#4dffb8', 0.42 * cloudDim, p1, true);
+    drawAuroraWave(ctx, w, h * 0.42, h * 0.06, h * 0.32, '#9b7bff', 0.42 * cloudDim, p2 + 0.6);
+    drawAuroraWave(ctx, w, h * 0.53, h * 0.06, h * 0.28, '#35d6e8', 0.52 * cloudDim, p1 + 0.2);
+    drawAuroraWave(ctx, w, h * 0.61, h * 0.05, h * 0.20, '#4dffb8', 0.70 * cloudDim, p1);
   } else if (strength === 2) {
-    // Уверенное сияние: зелёно-бирюзовые ленты
-    drawAuroraRibbon(ctx, w, h, h * 0.38, h * 0.07, h * 0.14, '#35d6e8', 0.22 * cloudDim, p2, false);
-    drawAuroraRibbon(ctx, w, h, h * 0.47, h * 0.06, h * 0.12, '#4dffb8', 0.34 * cloudDim, p1, true);
+    drawAuroraWave(ctx, w, h * 0.52, h * 0.05, h * 0.24, '#35d6e8', 0.38 * cloudDim, p2);
+    drawAuroraWave(ctx, w, h * 0.60, h * 0.04, h * 0.18, '#4dffb8', 0.56 * cloudDim, p1);
   } else {
-    // Слабая дуга у горизонта
-    drawAuroraRibbon(ctx, w, h, h * 0.52, h * 0.05, h * 0.10, '#4dffb8', 0.20 * cloudDim, p1, false);
+    drawAuroraWave(ctx, w, h * 0.62, h * 0.04, h * 0.15, '#4dffb8', 0.36 * cloudDim, p1);
   }
 }
 
-function drawCloudHaze(ctx, w, h, cloud, dark) {
-  if (!cloud || cloud < 45) return;
-  const k = Math.min(1, (cloud - 40) / 60);
-  const col = dark === 'light' ? '#d8e6f5' : '#1b2b44';
-  ctx.setFillColor(new Color(col, 0.28 * k));
-  ctx.fillEllipse(new Rect(-w * 0.1, -h * 0.12, w * 0.75, h * 0.45));
-  ctx.fillEllipse(new Rect(w * 0.35, -h * 0.08, w * 0.8, h * 0.42));
+function drawClouds(ctx, w, h, cloud, dark, aurora) {
+  if (!cloud || cloud < 35) return;
+  const k = Math.min(1, (cloud - 30) / 70);
+  const topTint = dark === 'light' ? '#eef6ff' : (aurora >= 2 ? '#6ee8d8' : '#8cb8e4');
+  const bodyCol = dark === 'light' ? '#c8ddf0' : '#193354';
+
+  // Пушистая слоистая облачность без резких овалов
+  const puffs = [
+    [-0.08, 0.04, 0.34, 0.20], [0.12, -0.02, 0.36, 0.22], [0.36, 0.03, 0.38, 0.21],
+    [0.58, -0.03, 0.36, 0.22], [0.76, 0.05, 0.34, 0.20], [0.02, 0.14, 0.38, 0.19],
+    [0.28, 0.16, 0.42, 0.18], [0.56, 0.14, 0.40, 0.19], [0.78, 0.18, 0.32, 0.17]
+  ];
+  const limit = cloud >= 75 ? puffs.length : 5;
+  for (let i = 0; i < limit; i++) {
+    const b = puffs[i];
+    const x = w * b[0];
+    const y = h * b[1];
+    const rw = w * b[2];
+    const rh = h * b[3];
+    ctx.setFillColor(new Color(topTint, 0.07 * k));
+    ctx.fillEllipse(new Rect(x, y - 4, rw, rh));
+    ctx.setFillColor(new Color(bodyCol, 0.14 * k));
+    ctx.fillEllipse(new Rect(x + 6, y + 5, rw * 0.92, rh * 0.86));
+  }
 }
 
 function drawPrecip(ctx, w, h, precip, rng) {
@@ -265,77 +391,93 @@ function drawPrecip(ctx, w, h, precip, rng) {
   const scale = w > 500 ? 1.45 : 1;
 
   if (precip.type === 'snow') {
-    const counts = [0, 18, 44, 86];
+    const counts = [0, 26, 58, 108];
     const count = Math.round(counts[intensity] * scale);
     for (let i = 0; i < count; i++) {
       const x = rng() * w;
-      const y = rng() * h * 0.92;
+      const y = rng() * h * 0.94;
       const depth = rng();
-      const r = (1.1 + depth * (intensity === 3 ? 3.2 : 2.3));
-      const alpha = 0.28 + depth * 0.62;
-      if (intensity === 3 && depth > 0.55) {
-        // Лёгкий снос ветром при сильной метели
-        const p = new Path();
-        p.move(new Point(x, y));
-        p.addLine(new Point(x - r * 2.2, y + r * 2.6));
-        ctx.addPath(p);
-        ctx.setStrokeColor(new Color('#eef7ff', alpha * 0.5));
-        ctx.setLineWidth(r * 0.9);
-        ctx.strokePath();
-      }
-      ctx.setFillColor(new Color('#ffffff', alpha * 0.35));
-      ctx.fillEllipse(new Rect(x - r * 1.6, y - r * 1.6, r * 3.2, r * 3.2));
+      const r = 1.1 + depth * (intensity === 3 ? 3.0 : 2.3);
+      // Приглушаем яркость снежинок в верхней текстовой зоне для чёткой читаемости
+      const textFade = y < h * 0.46 ? 0.58 : 1;
+      const alpha = (0.28 + depth * 0.58) * textFade;
+      // Мягкий двойной ореол чистой снежинки (без палок-хвостов)
+      ctx.setFillColor(new Color('#e8f4ff', alpha * 0.24));
+      ctx.fillEllipse(new Rect(x - r * 2.1, y - r * 2.1, r * 4.2, r * 4.2));
       ctx.setFillColor(new Color('#ffffff', alpha));
       ctx.fillEllipse(new Rect(x - r, y - r, r * 2, r * 2));
     }
+    if (intensity === 3) {
+      ctx.setFillColor(new Color('#dff0ff', 0.12));
+      ctx.fillEllipse(new Rect(-w * 0.1, h * 0.68, w * 1.2, h * 0.26));
+    }
   } else if (precip.type === 'rain') {
-    const counts = [0, 22, 48, 84];
+    const counts = [0, 28, 60, 100];
     const count = Math.round(counts[intensity] * scale);
     for (let i = 0; i < count; i++) {
       const x = rng() * w;
       const y = rng() * h * 0.9;
-      const len = 8 + rng() * (intensity * 5);
+      const len = 10 + rng() * (intensity * 5.5);
       const p = new Path();
       p.move(new Point(x, y));
-      p.addLine(new Point(x - len * 0.28, y + len));
+      p.addLine(new Point(x - len * 0.24, y + len));
       ctx.addPath(p);
-      ctx.setStrokeColor(new Color('#a5d6ff', 0.25 + rng() * 0.4));
-      ctx.setLineWidth(1.1 + (intensity === 3 ? 0.6 : 0));
+      ctx.setStrokeColor(new Color('#b0dcff', (0.22 + rng() * 0.38) * (y < h * 0.45 ? 0.6 : 1)));
+      ctx.setLineWidth(1.1 + (intensity === 3 ? 0.5 : 0));
       ctx.strokePath();
     }
   } else if (precip.type === 'fog') {
-    const alpha = intensity >= 2 ? 0.24 : 0.14;
-    ctx.setFillColor(new Color('#cbdced', alpha));
+    const alpha = intensity >= 2 ? 0.22 : 0.14;
+    ctx.setFillColor(new Color('#d5e6f7', alpha));
     ctx.fillEllipse(new Rect(-w * 0.2, h * 0.56, w * 1.4, h * 0.26));
     ctx.fillEllipse(new Rect(-w * 0.1, h * 0.66, w * 1.2, h * 0.22));
   }
 }
 
-function drawHills(ctx, w, h, dark) {
-  // Дальний силуэт сопок
+function drawHills(ctx, w, h, dark, aurora, rng) {
   const far = new Path();
   far.move(new Point(0, h));
-  far.addLine(new Point(0, h * 0.78));
-  far.addCurve(new Point(w * 0.38, h * 0.72), new Point(w * 0.14, h * 0.68), new Point(w * 0.26, h * 0.75));
-  far.addCurve(new Point(w * 0.76, h * 0.75), new Point(w * 0.52, h * 0.66), new Point(w * 0.64, h * 0.77));
-  far.addCurve(new Point(w, h * 0.70), new Point(w * 0.86, h * 0.72), new Point(w * 0.94, h * 0.68));
+  far.addLine(new Point(0, h * 0.74));
+  far.addCurve(new Point(w * 0.36, h * 0.67), new Point(w * 0.13, h * 0.64), new Point(w * 0.25, h * 0.71));
+  far.addCurve(new Point(w * 0.75, h * 0.72), new Point(w * 0.50, h * 0.61), new Point(w * 0.63, h * 0.74));
+  far.addCurve(new Point(w, h * 0.66), new Point(w * 0.86, h * 0.68), new Point(w * 0.94, h * 0.64));
   far.addLine(new Point(w, h));
   far.closeSubpath();
   ctx.addPath(far);
-  ctx.setFillColor(new Color(dark === 'light' ? '#12263d' : '#0a1426', 0.75));
+  ctx.setFillColor(new Color(dark === 'light' ? '#1c3857' : '#0f223b', 0.85));
   ctx.fillPath();
 
-  // Ближний тёмный силуэт сопок (подложка под нижнюю панель)
+  const ridge = new Path();
+  ridge.move(new Point(0, h * 0.74));
+  ridge.addCurve(new Point(w * 0.36, h * 0.67), new Point(w * 0.13, h * 0.64), new Point(w * 0.25, h * 0.71));
+  ridge.addCurve(new Point(w * 0.75, h * 0.72), new Point(w * 0.50, h * 0.61), new Point(w * 0.63, h * 0.74));
+  ridge.addCurve(new Point(w, h * 0.66), new Point(w * 0.86, h * 0.68), new Point(w * 0.94, h * 0.64));
+  ctx.addPath(ridge);
+  ctx.setStrokeColor(new Color(aurora >= 2 ? '#4dffb8' : '#7cc4ff', 0.28));
+  ctx.setLineWidth(1.6);
+  ctx.strokePath();
+
   const near = new Path();
   near.move(new Point(0, h));
-  near.addLine(new Point(0, h * 0.84));
-  near.addCurve(new Point(w * 0.45, h * 0.81), new Point(w * 0.18, h * 0.78), new Point(w * 0.30, h * 0.85));
-  near.addCurve(new Point(w, h * 0.80), new Point(w * 0.66, h * 0.75), new Point(w * 0.84, h * 0.84));
+  near.addLine(new Point(0, h * 0.82));
+  near.addCurve(new Point(w * 0.45, h * 0.79), new Point(w * 0.18, h * 0.75), new Point(w * 0.31, h * 0.83));
+  near.addCurve(new Point(w, h * 0.78), new Point(w * 0.66, h * 0.72), new Point(w * 0.84, h * 0.82));
   near.addLine(new Point(w, h));
   near.closeSubpath();
   ctx.addPath(near);
-  ctx.setFillColor(new Color('#050a14', 0.92));
+  ctx.setFillColor(new Color('#060d19', 0.92));
   ctx.fillPath();
+
+  if (dark !== 'light') {
+    const lights = w > 500 ? 14 : 7;
+    for (let i = 0; i < lights; i++) {
+      const lx = w * (0.08 + rng() * 0.84);
+      const ly = h * (0.78 + rng() * 0.05);
+      const lr = 1.0 + rng() * 1.1;
+      ctx.setFillColor(new Color('#ffd58a', 0.45 + rng() * 0.4));
+      ctx.fillEllipse(new Rect(lx - lr, ly - lr, lr * 2, lr * 2));
+    }
+  }
 }
 
 function renderSceneImage(data, family) {
@@ -348,22 +490,27 @@ function renderSceneImage(data, family) {
   ctx.respectScreenScale = false;
 
   const dark = (data && data.dark) || 'full';
-  const cloud = data && typeof data.cloud === 'number' ? data.cloud : 50;
-  const aurora = data && typeof data.aurora === 'number' ? data.aurora : 0;
+  const cloud = data && isNum(data.cloud) ? data.cloud : 50;
+  const aurora = data && isNum(data.aurora) ? data.aurora : 0;
   const precip = (data && data.precip) || { type: 'none', intensity: 0 };
-  const seed = Math.floor(((data && data.updatedAt) || Date.now()) / (15 * 60 * 1000));
+  const moon = (data && data.moon) || null;
+  const seed = Math.floor(((data && isNum(data.updatedAt) ? data.updatedAt : Date.now())) / (15 * 60 * 1000));
   const rng = makeRng(seed);
 
   drawSkyGradient(ctx, w, h, dark, aurora);
   drawStars(ctx, w, h, cloud, dark, rng);
+  drawMoon(ctx, w, h, moon, cloud, dark);
   drawAurora(ctx, w, h, aurora, cloud, rng);
-  drawCloudHaze(ctx, w, h, cloud, dark);
+  drawClouds(ctx, w, h, cloud, dark, aurora);
+  drawHills(ctx, w, h, dark, aurora, rng);
   drawPrecip(ctx, w, h, precip, rng);
-  drawHills(ctx, w, h, dark);
 
-  // Лёгкое затемнение сверху для чёткости белого текста
-  ctx.setFillColor(new Color('#040914', 0.18));
-  ctx.fillRect(new Rect(0, 0, w, h * 0.36));
+  // Мягкая верхняя тень для идеальной читаемости текста на яркой буре
+  for (let i = 0; i < 8; i++) {
+    const a = 0.22 * (1 - i / 8);
+    ctx.setFillColor(new Color('#050c18', a));
+    ctx.fillRect(new Rect(0, Math.floor((h * 0.42 / 8) * i), w, Math.ceil(h * 0.42 / 8) + 1));
+  }
 
   return ctx.getImage();
 }
@@ -379,7 +526,7 @@ function renderKpBarImage(kp, threshold, width, height) {
   const segW = (width - gap * (segs - 1)) / segs;
   const barY = 3;
   const barH = height - 6;
-  const val = typeof kp === 'number' && isFinite(kp) ? Math.max(0, Math.min(9, kp)) : 0;
+  const val = isNum(kp) ? Math.max(0, Math.min(9, kp)) : 0;
 
   for (let i = 0; i < segs; i++) {
     const x = i * (segW + gap);
@@ -387,7 +534,7 @@ function renderKpBarImage(kp, threshold, width, height) {
     const bgPath = new Path();
     bgPath.addRoundedRect(new Rect(x, barY, segW, barH), 3, 3);
     ctx.addPath(bgPath);
-    ctx.setFillColor(new Color('#ffffff', 0.14));
+    ctx.setFillColor(new Color('#ffffff', 0.18));
     ctx.fillPath();
 
     if (fill > 0) {
@@ -395,22 +542,21 @@ function renderKpBarImage(kp, threshold, width, height) {
       const fgPath = new Path();
       fgPath.addRoundedRect(new Rect(x, barY, Math.max(4, segW * fill), barH), 3, 3);
       ctx.addPath(fgPath);
-      ctx.setFillColor(new Color(col, 0.95));
+      ctx.setFillColor(new Color(col, 0.96));
       ctx.fillPath();
     }
   }
 
-  // Вертикальная риска порога для выбранной точки
-  if (typeof threshold === 'number' && isFinite(threshold) && threshold > 0 && threshold < 9) {
+  if (isNum(threshold) && threshold > 0 && threshold < 9) {
     const tx = (threshold / 9) * width;
-    ctx.setFillColor(new Color('#ffffff', 0.9));
+    ctx.setFillColor(new Color('#ffffff', 0.92));
     ctx.fillRect(new Rect(tx - 1, 0, 2, height));
   }
 
   return ctx.getImage();
 }
 
-function renderCircularGauge(kp) {
+function renderCircularGauge(kp, lang) {
   const size = 96;
   const ctx = new DrawContext();
   ctx.size = new Size(size, size);
@@ -421,7 +567,7 @@ function renderCircularGauge(kp) {
   const cy = size / 2;
   const r = 38;
   const steps = 36;
-  const val = typeof kp === 'number' && isFinite(kp) ? Math.max(0, Math.min(9, kp)) : 0;
+  const val = isNum(kp) ? Math.max(0, Math.min(9, kp)) : 0;
   const filledSteps = Math.round((val / 9) * steps);
 
   for (let i = 0; i < steps; i++) {
@@ -434,8 +580,8 @@ function renderCircularGauge(kp) {
 
   ctx.setTextAlignedCenter();
   ctx.setTextColor(Color.white());
-  ctx.setFont(Font.boldSystemFont(28));
-  ctx.drawTextInRect(typeof kp === 'number' ? kp.toFixed(1) : '-', new Rect(0, 26, size, 34));
+  ctx.setFont(Font.boldSystemFont(27));
+  ctx.drawTextInRect(fmtNum(kp, lang), new Rect(0, 26, size, 34));
   ctx.setFont(Font.mediumSystemFont(13));
   ctx.setTextColor(new Color('#ffffff', 0.8));
   ctx.drawTextInRect('Kp', new Rect(0, 56, size, 18));
@@ -457,57 +603,88 @@ function weatherSymbolName(data) {
   if (p && p.type === 'snow') return 'snowflake';
   if (p && p.type === 'rain') return 'cloud.rain.fill';
   if (p && p.type === 'fog') return 'cloud.fog.fill';
-  if (data && data.dark === 'light') return data.cloud > 60 ? 'cloud.sun.fill' : 'sun.max.fill';
-  return data && data.cloud > 60 ? 'cloud.moon.fill' : 'moon.stars.fill';
+  const cl = data && isNum(data.cloud) ? data.cloud : 0;
+  if (data && data.dark === 'light') return cl > 60 ? 'cloud.sun.fill' : 'sun.max.fill';
+  return cl > 60 ? 'cloud.moon.fill' : 'moon.stars.fill';
 }
 
-function addMetricBox(parent, symbolName, label, value, accentHex) {
+// Расчёт равной ширины плиток по ширине экрана iPhone (без пустой дыры справа)
+function metricBoxWidth(family) {
+  const sw = (Device.screenSize && Device.screenSize().width) || 390;
+  if (family === 'small') {
+    const inner = (sw <= 375 ? 141 : 155) - 24;
+    return Math.floor((inner - 6) / 2);
+  }
+  const inner = (sw <= 375 ? 292 : (sw >= 428 ? 360 : 329)) - 28;
+  return Math.floor((inner - 16) / 3);
+}
+
+function addMetricBox(parent, symbolName, label, value, accentHex, boxW, isSmall) {
   const box = parent.addStack();
   box.layoutVertically();
-  box.backgroundColor = new Color('#081222', 0.66);
-  box.borderColor = new Color('#78bec8', 0.24);
+  box.size = new Size(boxW, 0);
+  box.backgroundColor = new Color('#081426', 0.68);
+  box.borderColor = new Color('#7ec4dc', 0.30);
   box.borderWidth = 1;
   box.cornerRadius = 11;
-  box.setPadding(6, 8, 6, 8);
+  box.setPadding(isSmall ? 5 : 6, isSmall ? 7 : 9, isSmall ? 5 : 6, isSmall ? 7 : 9);
 
   const top = box.addStack();
   top.centerAlignContent();
-  addSymbol(top, symbolName, 10, accentHex || '#9eb6d1');
+  addSymbol(top, symbolName, 10, accentHex || '#a7c4e0');
   top.addSpacer(4);
-  const l = top.addText(label);
+  const l = top.addText(String(label || ''));
   l.font = Font.mediumSystemFont(10);
-  l.textColor = new Color('#a9bbd4');
+  l.textColor = new Color('#b5cde6');
   l.lineLimit = 1;
+  l.minimumScaleFactor = 0.72;
+  top.addSpacer();
 
   box.addSpacer(2);
-  const v = box.addText(value);
-  v.font = Font.boldSystemFont(15);
+  const valRow = box.addStack();
+  valRow.centerAlignContent();
+  const v = valRow.addText(String(value || '-'));
+  v.font = Font.boldSystemFont(isSmall ? 14 : 15);
   v.textColor = accentHex ? new Color(accentHex) : Color.white();
   v.lineLimit = 1;
   v.minimumScaleFactor = 0.72;
+  valRow.addSpacer();
 }
 
-function buildLockCircular(data) {
+function buildLockCircular(data, lang) {
   const w = new ListWidget();
-  w.url = data ? data.url : 'https://auroramurmansk.ru';
-  const img = w.addImage(renderCircularGauge(data ? data.kp : null));
+  w.url = (data && data.url) || 'https://auroramurmansk.ru';
+  const img = w.addImage(renderCircularGauge(data ? data.kp : null, lang));
   img.centerAlignImage();
+  return w;
+}
+
+function buildLockInline(data, lang) {
+  const w = new ListWidget();
+  const L = LABELS[lang] || LABELS.ru;
+  w.url = (data && data.url) || 'https://auroramurmansk.ru';
+  const text = data
+    ? String(data.point.name) + ' · Kp ' + fmtNum(data.kp, lang) + (isNum(data.temp) ? ' · ' + fmtTemp(data.temp) : '')
+    : L.noData;
+  const el = w.addText(text);
+  el.lineLimit = 1;
   return w;
 }
 
 function buildLockRectangular(data, lang) {
   const w = new ListWidget();
   const L = LABELS[lang] || LABELS.ru;
-  w.url = data ? data.url : 'https://auroramurmansk.ru';
+  w.url = (data && data.url) || 'https://auroramurmansk.ru';
 
-  const tempStr = data && data.temp !== null ? ' ' + fmtTemp(data.temp) : '';
-  const title = w.addText(data ? data.point.name + tempStr + ' · ' + data.status : L.noData);
+  const tempStr = data && isNum(data.temp) ? ' ' + fmtTemp(data.temp) : '';
+  const title = w.addText(data ? String(data.point.name) + tempStr + ' · ' + String(data.status || '') : L.noData);
   title.font = Font.boldSystemFont(12);
   title.lineLimit = 1;
 
   w.addSpacer(2);
+  const cloudStr = data && isNum(data.cloud) ? data.cloud + '%' : '-';
   const line = data
-    ? 'Kp ' + fmtNum(data.kp, lang) + ' · Bz ' + fmtNum(data.bz, lang) + ' · ' + (data.cloud !== null ? data.cloud + '%' : '-')
+    ? 'Kp ' + fmtNum(data.kp, lang) + ' · Bz ' + fmtNum(data.bz, lang) + ' · ' + cloudStr
     : L.noDataHint;
   const sub = w.addText(line);
   sub.font = Font.regularSystemFont(10.5);
@@ -528,8 +705,8 @@ function buildHomeWidget(data, lang, offline, family) {
   const accentHex = !data ? ACCENT.low : (data.dark === 'light' ? ACCENT.light : (ACCENT[data.level] || ACCENT.low));
 
   w.backgroundImage = renderSceneImage(data, family);
-  w.setPadding(12, 14, 12, 14);
-  w.url = data ? data.url : 'https://auroramurmansk.ru';
+  w.setPadding(12, family === 'small' ? 12 : 14, 12, family === 'small' ? 12 : 14);
+  w.url = (data && data.url) || 'https://auroramurmansk.ru';
   w.refreshAfterDate = new Date(Date.now() + 15 * 60 * 1000);
 
   if (!data) {
@@ -539,125 +716,183 @@ function buildHomeWidget(data, lang, offline, family) {
     w.addSpacer(4);
     const h = w.addText(L.noDataHint);
     h.font = Font.regularSystemFont(12);
-    h.textColor = new Color('#9fb0c7');
+    h.textColor = new Color('#b5cde6');
     return w;
   }
 
-  // Шапка: локация + погода/температура + очевидцы + время
-  const header = w.addStack();
-  header.centerAlignContent();
-  addSymbol(header, 'location.fill', 10, accentHex);
-  header.addSpacer(4);
+  const stamp = fmtTime(data.updatedAt) + (offline || data.stale ? ' · ' + L.cached : '');
+  const boxW = metricBoxWidth(family);
 
-  const city = header.addText(data.point.name);
-  city.font = Font.semiboldSystemFont(12);
-  city.textColor = new Color('#e8f1f5');
-  city.lineLimit = 1;
-
-  header.addSpacer();
-
-  if (data.temp !== null && data.temp !== undefined) {
+  if (family === 'small') {
+    const header = w.addStack();
+    header.centerAlignContent();
+    addSymbol(header, 'location.fill', 10, accentHex);
+    header.addSpacer(3);
+    const city = header.addText(String(data.point.name || ''));
+    city.font = Font.semiboldSystemFont(12);
+    city.textColor = new Color('#eef6ff');
+    city.lineLimit = 1;
+    city.minimumScaleFactor = 0.75;
+    header.addSpacer(4);
     addSymbol(header, weatherSymbolName(data), 11, '#d9ebff');
-    header.addSpacer(3);
-    const tempEl = header.addText(fmtTemp(data.temp));
-    tempEl.font = Font.semiboldSystemFont(11.5);
-    tempEl.textColor = new Color('#e8f1f5');
-    header.addSpacer(6);
+    header.addSpacer(2);
+    const tEl = header.addText(fmtTemp(data.temp));
+    tEl.font = Font.boldSystemFont(12);
+    tEl.textColor = Color.white();
+    tEl.lineLimit = 1;
+    tEl.minimumScaleFactor = 0.8;
+
+    w.addSpacer(6);
+    const statusEl = w.addText(String(data.status || ''));
+    statusEl.font = Font.boldSystemFont(17);
+    statusEl.textColor = new Color(accentHex);
+    statusEl.lineLimit = 1;
+    statusEl.minimumScaleFactor = 0.72;
+
+    w.addSpacer(4);
+    const barImg = w.addImage(renderKpBarImage(data.kp, data.kpThreshold, 216, 14));
+    barImg.imageSize = new Size(108, 7);
+
+    w.addSpacer();
+    const row = w.addStack();
+    row.centerAlignContent();
+    addMetricBox(row, 'sparkles', 'Kp', fmtNum(data.kp, lang), accentHex, boxW, true);
+    row.addSpacer(6);
+    const smallCloud = isNum(data.cloud) ? data.cloud + '%' : '-';
+    addMetricBox(row, 'cloud.fill', L.clouds, smallCloud, '#e8f1f5', boxW, true);
+    return w;
   }
 
-  if (family !== 'small' && data.reports > 0) {
-    addSymbol(header, 'eye.fill', 10, '#4dffb8');
-    header.addSpacer(3);
-    const repEl = header.addText(String(data.reports));
-    repEl.font = Font.semiboldSystemFont(11);
-    repEl.textColor = new Color('#4dffb8');
-    header.addSpacer(6);
+  // Medium (4x2) и Large (4x4): фиксированная правая колонка + гибкая левая
+  const topRow = w.addStack();
+  topRow.topAlignContent();
+
+  const leftCol = topRow.addStack();
+  leftCol.layoutVertically();
+
+  const locRow = leftCol.addStack();
+  locRow.centerAlignContent();
+  addSymbol(locRow, 'location.fill', 10, accentHex);
+  locRow.addSpacer(4);
+  const city = locRow.addText(String(data.point.name || ''));
+  city.font = Font.semiboldSystemFont(12.5);
+  city.textColor = new Color('#eef6ff');
+  city.lineLimit = 1;
+  city.minimumScaleFactor = 0.78;
+  if (isNum(data.reports) && data.reports > 0) {
+    locRow.addSpacer(6);
+    addSymbol(locRow, 'eye.fill', 10, '#4dffb8');
+    locRow.addSpacer(2);
+    const rep = locRow.addText(String(data.reports));
+    rep.font = Font.boldSystemFont(11);
+    rep.textColor = new Color('#4dffb8');
   }
 
-  const stamp = fmtTime(data.updatedAt) + (offline || data.stale ? ' *' : '');
-  const timeEl = header.addText(stamp);
-  timeEl.font = Font.regularSystemFont(10);
-  timeEl.textColor = new Color('#9eb4cf');
-  timeEl.lineLimit = 1;
-
-  w.addSpacer(family === 'small' ? 6 : 5);
-
-  // Главный статус
-  const statusEl = w.addText(data.status);
-  statusEl.font = Font.boldSystemFont(family === 'small' ? 17 : 20);
+  leftCol.addSpacer(3);
+  const statusEl = leftCol.addText(String(data.status || ''));
+  statusEl.font = Font.boldSystemFont(19);
   statusEl.textColor = new Color(accentHex);
   statusEl.lineLimit = 1;
   statusEl.minimumScaleFactor = 0.75;
 
-  if (family !== 'small' && data.hint) {
-    w.addSpacer(2);
-    const hintEl = w.addText(data.hint);
+  if (data.hint) {
+    leftCol.addSpacer(2);
+    const hintEl = leftCol.addText(String(data.hint));
     hintEl.font = Font.regularSystemFont(11.5);
-    hintEl.textColor = new Color('#dce8f5');
+    hintEl.textColor = new Color('#dce9f7');
     hintEl.lineLimit = 1;
+    hintEl.minimumScaleFactor = 0.8;
   }
 
-  // Сегментированная шкала Kp с отметкой порога
-  w.addSpacer(6);
+  topRow.addSpacer(6);
+
+  // Правая колонка с фиксированной шириной (не сжимает левую колонку!)
+  const rightCol = topRow.addStack();
+  rightCol.layoutVertically();
+  rightCol.size = new Size(92, 0);
+
+  const tempRow = rightCol.addStack();
+  tempRow.centerAlignContent();
+  tempRow.addSpacer();
+  addSymbol(tempRow, weatherSymbolName(data), 15, '#dff0ff');
+  tempRow.addSpacer(4);
+  const tempEl = tempRow.addText(fmtTemp(data.temp));
+  tempEl.font = Font.boldSystemFont(21);
+  tempEl.textColor = Color.white();
+  tempEl.lineLimit = 1;
+  tempEl.minimumScaleFactor = 0.75;
+
+  if (data.weatherLabel) {
+    const wRow = rightCol.addStack();
+    wRow.addSpacer();
+    const wl = wRow.addText(String(data.weatherLabel));
+    wl.font = Font.mediumSystemFont(10.5);
+    wl.textColor = new Color('#c4dcf5');
+    wl.lineLimit = 1;
+    wl.minimumScaleFactor = 0.75;
+  }
+
+  const timeRow = rightCol.addStack();
+  timeRow.addSpacer();
+  const timeEl = timeRow.addText(stamp);
+  timeEl.font = Font.regularSystemFont(9.5);
+  timeEl.textColor = new Color('#9cb8d6');
+  timeEl.lineLimit = 1;
+  timeEl.minimumScaleFactor = 0.75;
+
+  // Сегментированная шкала Kp с порогом (помещается даже на iPhone SE)
+  w.addSpacer(7);
   const kpRow = w.addStack();
   kpRow.centerAlignContent();
-  const barW = family === 'small' ? 124 : 184;
-  const barImg = kpRow.addImage(renderKpBarImage(data.kp, data.kpThreshold, barW * 2, 16));
-  barImg.imageSize = new Size(barW, 8);
-  if (family !== 'small' && data.kpThreshold) {
-    kpRow.addSpacer(8);
-    const thrText = kpRow.addText(L.threshold + ' ' + fmtNum(data.kpThreshold, lang));
-    thrText.font = Font.regularSystemFont(10);
-    thrText.textColor = new Color('#9eb4cf');
+  const barImg = kpRow.addImage(renderKpBarImage(data.kp, data.kpThreshold, 344, 16));
+  barImg.imageSize = new Size(172, 8);
+  kpRow.addSpacer(6);
+  if (isNum(data.kpThreshold)) {
+    const thrText = kpRow.addText(L.threshold + ' Kp ' + fmtNum(data.kpThreshold, lang));
+    thrText.font = Font.mediumSystemFont(10);
+    thrText.textColor = new Color('#b5cde6');
     thrText.lineLimit = 1;
+    thrText.minimumScaleFactor = 0.78;
   }
 
   w.addSpacer();
 
+  // Нижний ряд: 3 равные стеклянные плитки на всю ширину
   const kpText = fmtNum(data.kp, lang);
-  const bzSouth = typeof data.bz === 'number' && data.bz <= -5;
-  const bzText = data.bz !== null && data.bz !== undefined
-    ? fmtNum(data.bz, lang) + (family === 'small' ? '' : ' ' + L.nt)
-    : '-';
-  const cloudText = data.cloud !== null && data.cloud !== undefined ? data.cloud + '%' : '-';
+  const bzSouth = isNum(data.bz) && data.bz <= -5;
+  const bzText = isNum(data.bz) ? fmtNum(data.bz, lang) + ' ' + L.nt : '-';
+  const cloudText = isNum(data.cloud) ? data.cloud + '%' : '-';
 
-  if (family === 'small') {
-    const row = w.addStack();
-    row.centerAlignContent();
-    addMetricBox(row, 'sparkles', 'Kp', kpText, accentHex);
-    row.addSpacer(6);
-    addMetricBox(row, 'cloud.fill', L.clouds, cloudText, '#d8e8f8');
-    return w;
-  }
-
-  // Medium и Large: 3 стеклянные плитки
   const row = w.addStack();
   row.centerAlignContent();
-  addMetricBox(row, 'sparkles', 'Kp', kpText, accentHex);
-  row.addSpacer(7);
-  addMetricBox(row, bzSouth ? 'arrow.down' : 'arrow.up', 'Bz', bzText, bzSouth ? '#4dffb8' : '#d8e8f8');
-  row.addSpacer(7);
-  addMetricBox(row, weatherSymbolName(data), L.clouds, cloudText, '#d8e8f8');
+  addMetricBox(row, 'sparkles', 'Kp', kpText, accentHex, boxW, false);
+  row.addSpacer(8);
+  addMetricBox(row, bzSouth ? 'arrow.down' : 'arrow.up', 'Bz', bzText, bzSouth ? '#4dffb8' : '#eef6ff', boxW, false);
+  row.addSpacer(8);
+  addMetricBox(row, weatherSymbolName(data), L.clouds, cloudText, '#eef6ff', boxW, false);
 
   // Large: лента облачности на ближайшие 4 часа
-  if (family === 'large' && Array.isArray(data.hours) && data.hours.length) {
+  const validHours = Array.isArray(data.hours)
+    ? data.hours.filter(item => item && isNum(item.at) && isNum(item.cloud)).slice(0, 4)
+    : [];
+  if (family === 'large' && validHours.length) {
     w.addSpacer(12);
     const section = w.addStack();
     section.layoutVertically();
-    section.backgroundColor = new Color('#081222', 0.62);
-    section.borderColor = new Color('#78bec8', 0.22);
+    section.backgroundColor = new Color('#081426', 0.66);
+    section.borderColor = new Color('#7ec4dc', 0.28);
     section.borderWidth = 1;
     section.cornerRadius = 12;
-    section.setPadding(8, 10, 8, 10);
+    section.setPadding(8, 12, 8, 12);
 
     const hTitle = section.addText(L.nextHours);
     hTitle.font = Font.mediumSystemFont(10.5);
-    hTitle.textColor = new Color('#a9bbd4');
+    hTitle.textColor = new Color('#b5cde6');
     section.addSpacer(6);
 
     const hRow = section.addStack();
     hRow.centerAlignContent();
-    data.hours.slice(0, 4).forEach((item, idx) => {
+    validHours.forEach((item, idx) => {
       if (idx > 0) hRow.addSpacer();
       const col = hRow.addStack();
       col.layoutVertically();
@@ -665,13 +900,13 @@ function buildHomeWidget(data, lang, offline, family) {
 
       const tm = col.addText(fmtHour(item.at));
       tm.font = Font.mediumSystemFont(10);
-      tm.textColor = new Color('#9eb4cf');
+      tm.textColor = new Color('#a7c4e0');
 
       col.addSpacer(3);
       const clearPct = Math.max(0, 100 - item.cloud);
-      const pill = col.addText(item.cloud + '%');
+      const pill = col.addText(Math.round(item.cloud) + '%');
       pill.font = Font.boldSystemFont(13);
-      pill.textColor = clearPct >= 65 ? new Color('#4dffb8') : (clearPct >= 35 ? new Color('#ffd166') : new Color('#8fa4bf'));
+      pill.textColor = clearPct >= 65 ? new Color('#4dffb8') : (clearPct >= 35 ? new Color('#ffd166') : new Color('#9ab4cf'));
     });
   }
 
@@ -680,22 +915,45 @@ function buildHomeWidget(data, lang, offline, family) {
 
 async function run() {
   const { point, lang } = parseParams();
-  const { data, offline } = await loadData(point, lang);
-  const family = config.widgetFamily || 'medium';
+  const L = LABELS[lang] || LABELS.ru;
+  try {
+    const { data, offline, fetchErr } = await loadData(point, lang);
+    const family = config.widgetFamily || 'medium';
 
-  let widget;
-  if (family === 'accessoryCircular') {
-    widget = buildLockCircular(data);
-  } else if (family === 'accessoryRectangular' || family === 'accessoryInline') {
-    widget = buildLockRectangular(data, lang);
-  } else {
-    widget = buildHomeWidget(data, lang, offline, family);
-  }
+    let widget;
+    if (family === 'accessoryCircular') {
+      widget = buildLockCircular(data, lang);
+    } else if (family === 'accessoryInline') {
+      widget = buildLockInline(data, lang);
+    } else if (family === 'accessoryRectangular') {
+      widget = buildLockRectangular(data, lang);
+    } else {
+      widget = buildHomeWidget(data, lang, offline, family);
+    }
 
-  if (config.runsInWidget) {
-    Script.setWidget(widget);
-  } else {
-    await widget.presentMedium();
+    if (config.runsInWidget) {
+      Script.setWidget(widget);
+    } else {
+      await widget.presentMedium();
+    }
+
+    // Баг-репорт шлём ПОСЛЕ отрисовки виджета, чтобы не задерживать WidgetKit.
+    if (fetchErr) {
+      const msg = String((fetchErr && fetchErr.message) || fetchErr);
+      if (!/offline|not connected/i.test(msg)) {
+        await reportBug(point, 'fetch_failed: ' + msg, API_BASE);
+      }
+    }
+  } catch (err) {
+    const fallback = new ListWidget();
+    fallback.backgroundColor = new Color('#081428');
+    const txt = fallback.addText(L.widgetErr);
+    txt.textColor = Color.white();
+    txt.font = Font.boldSystemFont(14);
+    if (config.runsInWidget) Script.setWidget(fallback);
+    else await fallback.presentMedium();
+
+    await reportBug(point, 'render_error: ' + (err && err.message ? err.message : err), err && err.stack);
   }
   Script.complete();
 }

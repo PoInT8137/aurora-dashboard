@@ -19,6 +19,7 @@ const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 export const SITE_ORIGIN = 'https://auroramurmansk.ru';
 export const NEW_BUGS_PER_HOUR = 30;          // защита базы от мусора
+export const WIDGET_BUGS_PER_HOUR = 10;       // отдельный лимит для публичного /widget-bug
 export const USER_BUGS_PER_DAY = 5;           // сообщений /bug с одного чата
 export const BUGS_KEEP_MS = 90 * DAY;         // закрытые ошибки забываются через 90 дней тишины
 const LIST_LIMIT = 10;
@@ -85,12 +86,27 @@ export async function recordBug(env, bug, nowMs) {
     ).bind(nowMs, reopen ? 1 : 0, ver, row.status === 'fixed' ? null : ver, stack, ua, page, reopen ? 1 : 0, reopen ? 1 : 0, row.id).run();
     return { id: row.id, state: reopen ? 'reopened' : 'repeat' };
   }
-  const recent = await env.DB.prepare('SELECT COUNT(*) AS c FROM bugs WHERE first_at > ?').bind(nowMs - HOUR).first();
-  if (recent.c >= NEW_BUGS_PER_HOUR) return { id: null, state: 'dropped' };
-  const res = await env.DB.prepare(
-    'INSERT INTO bugs(fp, kind, msg, src, line, col, stack, ver, ua, page, first_at, last_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id'
-  ).bind(fp, bug.kind, msg, src, line, col, stack, ver, ua, page, nowMs, nowMs).first();
-  return { id: res.id, state: 'new' };
+  // Отдельные квоты по kind: спам в публичный /widget-bug не может заглушить ошибки сервера и сайта.
+  if (bug.kind !== 'worker') {
+    const cap = bug.kind === 'widget' ? WIDGET_BUGS_PER_HOUR : NEW_BUGS_PER_HOUR;
+    const recent = await env.DB.prepare('SELECT COUNT(*) AS c FROM bugs WHERE kind = ? AND first_at > ?')
+      .bind(bug.kind, nowMs - HOUR).first();
+    if (recent && recent.c >= cap) return { id: null, state: 'dropped' };
+  }
+  try {
+    const res = await env.DB.prepare(
+      'INSERT INTO bugs(fp, kind, msg, src, line, col, stack, ver, ua, page, first_at, last_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id'
+    ).bind(fp, bug.kind, msg, src, line, col, stack, ver, ua, page, nowMs, nowMs).first();
+    return { id: res ? res.id : null, state: 'new' };
+  } catch (e) {
+    // Гонка при одновременных одинаковых репортах: обновляем счётчик существующей записи.
+    const dup = await env.DB.prepare('SELECT id FROM bugs WHERE fp = ?').bind(fp).first();
+    if (dup) {
+      await env.DB.prepare('UPDATE bugs SET count = count + 1, last_at = ? WHERE id = ?').bind(nowMs, dup.id).run();
+      return { id: dup.id, state: 'repeat' };
+    }
+    throw e;
+  }
 }
 
 /** Сбой самого сервера — в журнал. Никогда не бросает: журнал не должен ронять то, что падает. */
@@ -116,6 +132,27 @@ export async function acceptBug(env, body, origin, ua, nowMs) {
   return [{ ok: true, recorded: r.state !== 'dropped' }, 200];
 }
 
+/** POST /widget-bug от виджетов iOS (Scriptable) и Android (APK). Возвращает [тело, статус]. */
+export async function acceptWidgetBug(env, body, ua, nowMs) {
+  if (!body || typeof body !== 'object') return [{ error: 'bad_bug' }, 400];
+  const platform = body.platform === 'ios' || body.platform === 'android' ? body.platform : null;
+  if (!platform) return [{ error: 'bad_platform' }, 400];
+  if (typeof body.msg !== 'string' || !body.msg.trim()) return [{ error: 'bad_bug' }, 400];
+  const label = platform === 'ios' ? 'iOS · Scriptable' : 'Android · APK';
+  const os = typeof body.os === 'string' && body.os.trim() ? clip(body.os.trim(), 24) : '';
+  const point = typeof body.point === 'string' && /^[a-z_]{1,24}$/.test(body.point) ? body.point : null;
+  const r = await recordBug(env, {
+    kind: 'widget',
+    msg: body.msg.trim(),
+    src: 'widget/' + platform,
+    stack: typeof body.detail === 'string' ? body.detail : null,
+    ver: typeof body.v === 'string' ? body.v : null,
+    ua: os ? label + ' · ' + os : (ua ? label + ' · ' + uaShort(ua) : label),
+    page: point ? 'widget:' + point : 'widget'
+  }, nowMs);
+  return [{ ok: true, recorded: r.state !== 'dropped' }, 200];
+}
+
 /** /bug <текст> от посетителя бота. Возвращает 'ok' | 'empty' | 'limit'. */
 export async function userBug(env, chatId, text, lang, nowMs) {
   const msg = clip(String(text || '').trim(), 1000);
@@ -133,7 +170,7 @@ export function purgeBugs(env, nowMs) {
 
 /* ---------------- тексты для владельца ---------------- */
 
-const KIND = { page: 'страница', worker: 'сервер', user: 'от посетителя' };
+const KIND = { page: 'страница', worker: 'сервер', user: 'от посетителя', widget: 'виджет' };
 export function ago(ms) {
   const m = Math.max(0, Math.round(ms / MIN));
   if (m < 60) return m + ' мин назад';
@@ -141,7 +178,7 @@ export function ago(ms) {
   return Math.round(m / 1440) + ' дн назад';
 }
 const where = b => (b.kind === 'user' ? '' : (b.src || '?') + (b.line !== null && b.line !== undefined ? ':' + b.line + (b.col ? ':' + b.col : '') : ''));
-const head = b => '#' + b.id + ' · ' + KIND[b.kind] + (b.count > 1 ? ' · ×' + b.count : '') + (b.ver ? ' · ' + b.ver : '');
+const head = b => '#' + b.id + ' · ' + (KIND[b.kind] || b.kind) + (b.count > 1 ? ' · ×' + b.count : '') + (b.ver ? ' · ' + b.ver : '');
 
 function shortItem(b, nowMs) {
   return [head(b), clip(b.msg, 200), [where(b), b.ua, ago(nowMs - b.last_at)].filter(Boolean).join(' · ')].join('\n');

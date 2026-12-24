@@ -15,84 +15,130 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
-        android:padding="14dp">
+        android:padding="10dp">
 
+        <!-- 2-колоночная шапка: слева локация и статус, справа крупная температура и погода -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <TextView
-                android:id="@+id/widget_city"
+            <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="Мурманск"
-                android:textColor="#E8F1F5"
-                android:textSize="13sp"
-                android:textStyle="bold" />
+                android:orientation="vertical">
 
-            <TextView
-                android:id="@+id/widget_weather_badge"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:paddingEnd="8dp"
-                android:text=""
-                android:textColor="#E8F1F5"
-                android:textSize="12sp"
-                android:textStyle="bold" />
+                <TextView
+                    android:id="@+id/widget_city"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="@string/app_name"
+                    android:textColor="#EEF6FF"
+                    android:textSize="11.5sp"
+                    android:textStyle="bold" />
 
-            <TextView
-                android:id="@+id/widget_time"
+                <TextView
+                    android:id="@+id/widget_status"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="1dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="..."
+                    android:textColor="#4DFFB8"
+                    android:textSize="16.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/widget_hint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text=""
+                    android:textColor="#DCE9F7"
+                    android:textSize="10.5sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/widget_weather_box"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:gravity="end"
-                android:minWidth="44dp"
-                android:text="--:--"
-                android:textColor="#9EB4CF"
-                android:textSize="11sp" />
+                android:minHeight="48dp"
+                android:minWidth="64dp"
+                android:orientation="vertical"
+                android:paddingStart="6dp">
+
+                <TextView
+                    android:id="@+id/widget_weather_badge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="--°"
+                    android:textColor="#FFFFFF"
+                    android:textSize="18sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/widget_weather_label"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text=""
+                    android:textColor="#C4DCF5"
+                    android:textSize="10sp" />
+
+                <TextView
+                    android:id="@+id/widget_time"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="--:--"
+                    android:textColor="#9CB8D6"
+                    android:textSize="9sp" />
+            </LinearLayout>
         </LinearLayout>
 
-        <TextView
-            android:id="@+id/widget_status"
+        <!-- Шкала Kp + подпись порога -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text="Загрузка..."
-            android:textColor="#4DFFB8"
-            android:textSize="19sp"
-            android:textStyle="bold" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-        <TextView
-            android:id="@+id/widget_hint"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="1dp"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text=""
-            android:textColor="#DCE8F5"
-            android:textSize="11.5sp" />
+            <ImageView
+                android:id="@+id/widget_kp_bar"
+                android:layout_width="0dp"
+                android:layout_height="8dp"
+                android:layout_weight="1"
+                android:contentDescription="@null"
+                android:scaleType="fitXY" />
 
-        <ImageView
-            android:id="@+id/widget_kp_bar"
-            android:layout_width="180dp"
-            android:layout_height="10dp"
-            android:layout_marginTop="6dp"
-            android:contentDescription="@null"
-            android:scaleType="fitXY" />
+            <TextView
+                android:id="@+id/widget_threshold"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:paddingStart="6dp"
+                android:text=""
+                android:textColor="#B5CDE6"
+                android:textSize="9.5sp" />
+        </LinearLayout>
 
+        <!-- 3 равные стеклянные плитки на всю ширину -->
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_marginTop="8dp"
-            android:layout_weight="1"
-            android:gravity="bottom"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
             android:orientation="horizontal">
 
             <LinearLayout
@@ -101,22 +147,26 @@
                 android:layout_weight="1"
                 android:background="@drawable/bg_metric_pill"
                 android:orientation="vertical"
-                android:padding="7dp">
+                android:padding="5dp">
 
                 <TextView
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
                     android:text="Kp"
-                    android:textColor="#A9BBD4"
-                    android:textSize="10sp" />
+                    android:textColor="#B5CDE6"
+                    android:textSize="9.5sp" />
 
                 <TextView
                     android:id="@+id/widget_kp_value"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
                     android:text="-"
                     android:textColor="#4DFFB8"
-                    android:textSize="15sp"
+                    android:textSize="14sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
@@ -127,22 +177,26 @@
                 android:layout_weight="1"
                 android:background="@drawable/bg_metric_pill"
                 android:orientation="vertical"
-                android:padding="7dp">
+                android:padding="5dp">
 
                 <TextView
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
                     android:text="Bz"
-                    android:textColor="#A9BBD4"
-                    android:textSize="10sp" />
+                    android:textColor="#B5CDE6"
+                    android:textSize="9.5sp" />
 
                 <TextView
                     android:id="@+id/widget_bz_value"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
                     android:text="-"
                     android:textColor="#FFFFFF"
-                    android:textSize="15sp"
+                    android:textSize="14sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
@@ -153,50 +207,27 @@
                 android:layout_weight="1"
                 android:background="@drawable/bg_metric_pill"
                 android:orientation="vertical"
-                android:padding="7dp">
+                android:padding="5dp">
 
                 <TextView
-                    android:layout_width="wrap_content"
+                    android:id="@+id/widget_cloud_label"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
                     android:text="@string/label_clouds"
-                    android:textColor="#A9BBD4"
-                    android:textSize="10sp" />
+                    android:textColor="#B5CDE6"
+                    android:textSize="9.5sp" />
 
                 <TextView
                     android:id="@+id/widget_cloud_value"
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
                     android:text="-"
                     android:textColor="#FFFFFF"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/widget_reports_box"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:layout_weight="1"
-                android:background="@drawable/bg_metric_pill"
-                android:orientation="vertical"
-                android:padding="7dp"
-                android:visibility="gone">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/label_reports"
-                    android:textColor="#A9BBD4"
-                    android:textSize="10sp" />
-
-                <TextView
-                    android:id="@+id/widget_reports_value"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="0"
-                    android:textColor="#4DFFB8"
-                    android:textSize="15sp"
+                    android:textSize="14sp"
                     android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>

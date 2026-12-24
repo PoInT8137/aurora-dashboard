@@ -8,6 +8,7 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.Worker
@@ -21,19 +22,41 @@ class AuroraWidgetWorker(
 
     override fun doWork(): Result {
         val manager = AppWidgetManager.getInstance(applicationContext)
+        // Дедупликация сетевых запросов внутри одного прохода WorkManager.
+        val cache = HashMap<Pair<String, String>, FetchResult>()
+        val pendingBugs = ArrayList<Pair<String, String>>()
+
+        fun fetchCached(pointId: String, lang: String): FetchResult {
+            val key = pointId to lang
+            return cache.getOrPut(key) {
+                val res = AuroraApi.fetch(applicationContext, pointId, lang)
+                if (res.error != null) pendingBugs.add(pointId to "fetch_failed: ${res.error}")
+                res
+            }
+        }
 
         val mediumIds = manager.getAppWidgetIds(
             ComponentName(applicationContext, AuroraWidgetProvider::class.java)
         )
         for (id in mediumIds) {
-            AuroraWidgetProvider.updateWidget(applicationContext, manager, id, isSmall = false)
+            val pointId = AuroraApi.getPoint(applicationContext, id)
+            val lang = AuroraApi.getLang(applicationContext, id)
+            AuroraWidgetProvider.updateWidget(applicationContext, manager, id, isSmall = false, prefetched = fetchCached(pointId, lang))
         }
 
         val smallIds = manager.getAppWidgetIds(
             ComponentName(applicationContext, AuroraSmallWidgetProvider::class.java)
         )
         for (id in smallIds) {
-            AuroraWidgetProvider.updateWidget(applicationContext, manager, id, isSmall = true)
+            val pointId = AuroraApi.getPoint(applicationContext, id)
+            val lang = AuroraApi.getLang(applicationContext, id)
+            AuroraWidgetProvider.updateWidget(applicationContext, manager, id, isSmall = true, prefetched = fetchCached(pointId, lang))
+        }
+
+        // Отправляем баг-репорт ПОСЛЕ того, как виджеты уже обновились (не тормозит UI).
+        if (pendingBugs.isNotEmpty()) {
+            val first = pendingBugs.first()
+            AuroraApi.reportBug(applicationContext, first.first, first.second)
         }
         return Result.success()
     }
@@ -56,8 +79,14 @@ class AuroraWidgetWorker(
             )
         }
 
+        fun cancelPeriodic(context: Context) {
+            WorkManager.getInstance(context).cancelUniqueWork(PERIODIC_NAME)
+        }
+
         fun runNow(context: Context) {
-            val req = OneTimeWorkRequestBuilder<AuroraWidgetWorker>().build()
+            val req = OneTimeWorkRequestBuilder<AuroraWidgetWorker>()
+                .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+                .build()
             WorkManager.getInstance(context).enqueueUniqueWork(
                 ONCE_NAME,
                 ExistingWorkPolicy.REPLACE,

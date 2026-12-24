@@ -18,7 +18,7 @@ import { bugNotifyStep } from './bugs.js';
 import { dailyDigest } from './stats.js';
 import { ensureTelegram, telegramAlerts } from './telegram.js';
 import { tally, journalStatement, purgeJournalStatement } from './journal.js';
-import { saveWidgetPoints, readPrecip } from './widget.js';
+import { saveWidgetPoints, readPrecip, bzActivityFlag } from './widget.js';
 
 export { alertMessage };
 
@@ -238,8 +238,9 @@ async function checkOnce(env, nowMs, fetchFn) {
     const q = Core.quickLevel(activity, cloud, point, new Date(nowMs), seen);
     if (!q || !cloud) return;                       // по этой точке считать не из чего
 
-    const wq = bzReading
-      ? Core.quickLevel({ ...activity, bz: bzReading.bz }, cloud, point, new Date(nowMs), seen)
+    const bzFlag = bzReading ? bzActivityFlag(bzReading.bz) : null;
+    const wq = bzFlag
+      ? Core.quickLevel({ ...activity, bz: bzFlag }, cloud, point, new Date(nowMs), seen)
       : q;
     widgetPoints[point.id] = {
       level: (wq && wq.level) || q.level,

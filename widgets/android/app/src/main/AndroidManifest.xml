@@ -25,11 +25,10 @@
 
         <receiver
             android:name=".AuroraWidgetProvider"
-            android:exported="false"
+            android:exported="true"
             android:label="@string/widget_name_medium">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="ru.auroramurmansk.widget.ACTION_REFRESH" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
@@ -38,11 +37,10 @@
 
         <receiver
             android:name=".AuroraSmallWidgetProvider"
-            android:exported="false"
+            android:exported="true"
             android:label="@string/widget_name_small">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="ru.auroramurmansk.widget.ACTION_REFRESH" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

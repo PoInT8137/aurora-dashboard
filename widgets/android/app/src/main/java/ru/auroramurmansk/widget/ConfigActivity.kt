@@ -2,12 +2,14 @@ package ru.auroramurmansk.widget
 
 import android.app.Activity
 import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.Spinner
 import android.widget.Toast
+import java.util.Locale
 
 class ConfigActivity : Activity() {
 
@@ -30,16 +32,24 @@ class ConfigActivity : Activity() {
         val langSpinner = findViewById<Spinner>(R.id.spinner_lang)
         val saveBtn = findViewById<Button>(R.id.btn_save)
 
-        pointSpinner.adapter = ArrayAdapter(
+        val sysLang = Locale.getDefault().language.lowercase(Locale.US)
+        val uiLang = if (sysLang in listOf("ru", "en", "zh")) sysLang else "ru"
+
+        val pointAdapter = ArrayAdapter(
             this,
-            android.R.layout.simple_spinner_dropdown_item,
-            AuroraApi.POINTS.map { it.second }
+            R.layout.spinner_item,
+            AuroraApi.POINTS.map { AuroraApi.pointLabel(it.first, uiLang) }
         )
-        langSpinner.adapter = ArrayAdapter(
+        pointAdapter.setDropDownViewResource(R.layout.spinner_item)
+        pointSpinner.adapter = pointAdapter
+
+        val langAdapter = ArrayAdapter(
             this,
-            android.R.layout.simple_spinner_dropdown_item,
+            R.layout.spinner_item,
             AuroraApi.LANGS.map { it.second }
         )
+        langAdapter.setDropDownViewResource(R.layout.spinner_item)
+        langSpinner.adapter = langAdapter
 
         val currentPoint = AuroraApi.getPoint(this, appWidgetId)
         val currentLang = AuroraApi.getLang(this, appWidgetId)
@@ -51,7 +61,17 @@ class ConfigActivity : Activity() {
         saveBtn.setOnClickListener {
             val pointId = AuroraApi.POINTS[pointSpinner.selectedItemPosition].first
             val lang = AuroraApi.LANGS[langSpinner.selectedItemPosition].first
-            AuroraApi.savePoint(this, appWidgetId, pointId, lang)
+
+            if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                AuroraApi.savePoint(this, appWidgetId, pointId, lang)
+            } else {
+                // Открыто с иконки приложения: обновляем все уже добавленные виджеты и умолчание.
+                val mgr = AppWidgetManager.getInstance(this)
+                val allIds = mgr.getAppWidgetIds(ComponentName(this, AuroraWidgetProvider::class.java)) +
+                    mgr.getAppWidgetIds(ComponentName(this, AuroraSmallWidgetProvider::class.java))
+                AuroraApi.saveForAll(this, allIds, pointId, lang)
+            }
+
             AuroraWidgetWorker.schedulePeriodic(this)
             AuroraWidgetWorker.runNow(this)
 

@@ -13,6 +13,7 @@
 //   POST /report       { point, strength }     отметка «Вижу сияние» (strength: faint | bright)
 //   GET  /reports                              сводка отметок за последний час
 //   GET  /widget?point=&lang=                  снимок для виджетов iOS и Android (src/widget.js)
+//   POST /widget-bug                           отчёт об ошибке от виджета в Telegram-бот (src/bugs.js)
 //   GET  /verify                               насколько сбывается прогноз: статистика за 60 ночей
 //   GET  /meteo?…                              запасной путь к Open-Meteo для страницы (src/meteo.js)
 //   GET  /metno/cloud?lat=&lon=                облачность MET Norway, второе мнение (src/metno.js)
@@ -35,7 +36,7 @@ import { metnoCloud } from './metno.js';
 import { noaaProxy } from './noaa.js';
 import { handleTelegram } from './telegram.js';
 import { acceptHit, isBot } from './stats.js';
-import { acceptBug, recordWorkerError } from './bugs.js';
+import { acceptBug, acceptWidgetBug, recordWorkerError } from './bugs.js';
 import { widgetPayload } from './widget.js';
 
 const Core = globalThis.AuroraCore;
@@ -128,12 +129,13 @@ export async function handleRequest(request, env, ctx, nowMs = Date.now(), fetch
   const cors = corsHeaders(request, env);
 
   if (request.method === 'OPTIONS') {
-    if (url.pathname === '/widget') {
+    if (url.pathname === '/widget' || url.pathname === '/widget-bug') {
       return new Response(null, {
         status: 204,
         headers: {
           'Access-Control-Allow-Origin': '*',
-          'Access-Control-Allow-Methods': 'GET, OPTIONS',
+          'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+          'Access-Control-Allow-Headers': 'Content-Type',
           'Access-Control-Max-Age': '86400'
         }
       });
@@ -149,10 +151,22 @@ export async function handleRequest(request, env, ctx, nowMs = Date.now(), fetch
         'Content-Type': 'application/json; charset=utf-8',
         'Access-Control-Allow-Origin': '*',
         'Cache-Control': status === 200
-          ? (stale ? 'public, max-age=60' : 'public, max-age=300, stale-while-revalidate=600')
+          ? (stale ? 'public, max-age=30' : 'public, max-age=120, stale-while-revalidate=300')
           : 'no-store'
       }
     });
+  }
+
+  if (url.pathname === '/widget-bug' && request.method === 'POST') {
+    const body = await readJson(request);
+    if (body && body.tooLarge) return reply({ error: 'too_large' }, 413, { 'Access-Control-Allow-Origin': '*' });
+    if (!body) return reply({ error: 'bad_json' }, 400, { 'Access-Control-Allow-Origin': '*' });
+    try {
+      const [result, status] = await acceptWidgetBug(env, body, request.headers.get('User-Agent'), nowMs);
+      return reply(result, status, { 'Access-Control-Allow-Origin': '*' });
+    } catch {
+      return reply({ ok: true, recorded: false }, 200, { 'Access-Control-Allow-Origin': '*' });
+    }
   }
 
   if (url.pathname === '/health' && request.method === 'GET') {
