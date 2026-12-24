@@ -42,24 +42,35 @@ open class AuroraWidgetProvider : AppWidgetProvider() {
             val layoutId = if (isSmall) R.layout.widget_aurora_small else R.layout.widget_aurora
             val views = RemoteViews(context.packageName, layoutId)
 
-            val level = snap?.level ?: "low"
-            val bgRes = when (level) {
-                "high" -> R.drawable.bg_widget_high
-                "mid" -> R.drawable.bg_widget_mid
-                else -> R.drawable.bg_widget_low
-            }
-            val accentColor = when (level) {
-                "high" -> Color.parseColor("#34D399")
-                "mid" -> Color.parseColor("#F5B942")
+            // Процедурный живой фон: небо + звёзды + сияние (0..4) + снег/дождь + сопки
+            val sceneW = if (isSmall) 360 else 720
+            val sceneH = 360
+            val sceneBmp = AuroraSceneRenderer.renderScene(snap, sceneW, sceneH, 42f)
+            views.setImageViewBitmap(R.id.widget_scene_bg, sceneBmp)
+
+            // 9-сегментная шкала Kp с отметкой порога
+            val barBmp = AuroraSceneRenderer.renderKpBar(
+                snap?.kp,
+                snap?.kpThreshold,
+                if (isSmall) 260 else 400,
+                22
+            )
+            views.setImageViewBitmap(R.id.widget_kp_bar, barBmp)
+
+            val accentColor = when {
+                snap == null -> Color.parseColor("#7AA2D4")
+                snap.dark == "light" -> Color.parseColor("#9EC5F0")
+                snap.level == "high" -> Color.parseColor("#4DFFB8")
+                snap.level == "mid" -> Color.parseColor("#FFD166")
                 else -> Color.parseColor("#7AA2D4")
             }
 
-            views.setInt(R.id.widget_root, "setBackgroundResource", bgRes)
             views.setTextColor(R.id.widget_status, accentColor)
             views.setTextColor(R.id.widget_kp_value, accentColor)
 
             if (snap == null) {
                 views.setTextViewText(R.id.widget_city, pointId)
+                views.setTextViewText(R.id.widget_weather_badge, "")
                 views.setTextViewText(R.id.widget_status, context.getString(R.string.no_data))
                 views.setTextViewText(R.id.widget_time, "")
                 views.setTextViewText(R.id.widget_kp_value, "-")
@@ -71,6 +82,7 @@ open class AuroraWidgetProvider : AppWidgetProvider() {
                 }
             } else {
                 views.setTextViewText(R.id.widget_city, snap.pointName)
+                views.setTextViewText(R.id.widget_weather_badge, formatWeatherBadge(snap))
                 views.setTextViewText(R.id.widget_status, snap.status)
                 val timeStr = formatTime(snap.updatedAt) + if (offline || snap.stale) " *" else ""
                 views.setTextViewText(R.id.widget_time, timeStr)
@@ -79,7 +91,13 @@ open class AuroraWidgetProvider : AppWidgetProvider() {
 
                 if (!isSmall) {
                     views.setTextViewText(R.id.widget_hint, snap.hint)
-                    views.setTextViewText(R.id.widget_bz_value, formatNum(snap.bz, lang))
+                    val bzSouth = snap.bz != null && snap.bz <= -5.0
+                    val arrow = if (bzSouth) "↓ " else if (snap.bz != null) "↑ " else ""
+                    views.setTextViewText(R.id.widget_bz_value, arrow + formatNum(snap.bz, lang))
+                    views.setTextColor(
+                        R.id.widget_bz_value,
+                        if (bzSouth) Color.parseColor("#4DFFB8") else Color.WHITE
+                    )
                     if (snap.reports > 0) {
                         views.setViewVisibility(R.id.widget_reports_box, View.VISIBLE)
                         views.setTextViewText(R.id.widget_reports_value, snap.reports.toString())
@@ -111,6 +129,18 @@ open class AuroraWidgetProvider : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.widget_time, refreshPending)
 
             manager.updateAppWidget(appWidgetId, views)
+        }
+
+        private fun formatWeatherBadge(snap: WidgetSnapshot): String {
+            val icon = when {
+                snap.precipType == "snow" -> "❄"
+                snap.precipType == "rain" -> "💧"
+                snap.precipType == "fog" -> "🌫"
+                snap.dark == "light" -> "☀"
+                else -> "☾"
+            }
+            val t = snap.temp?.let { (if (it > 0) "+$it" else "$it") + "°" } ?: ""
+            return if (t.isNotEmpty()) "$icon $t" else icon
         }
 
         private fun formatNum(v: Double?, lang: String): String {

@@ -18,7 +18,7 @@ import { bugNotifyStep } from './bugs.js';
 import { dailyDigest } from './stats.js';
 import { ensureTelegram, telegramAlerts } from './telegram.js';
 import { tally, journalStatement, purgeJournalStatement } from './journal.js';
-import { saveWidgetPoints } from './widget.js';
+import { saveWidgetPoints, readPrecip } from './widget.js';
 
 export { alertMessage };
 
@@ -87,7 +87,7 @@ async function loadClouds(points, fetchFn) {
   const url = 'https://api.open-meteo.com/v1/forecast'
     + '?latitude=' + points.map(p => p.lat).join(',')
     + '&longitude=' + points.map(p => p.lon).join(',')
-    + '&current=cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high'
+    + '&current=cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,temperature_2m,weather_code,snowfall,rain'
     + '&hourly=cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high&forecast_hours=4'
     + '&models=' + Core.WEATHER_MODEL
     + '&timezone=UTC';
@@ -100,8 +100,13 @@ async function loadClouds(points, fetchFn) {
     const list = Array.isArray(data) ? data : [data];
     if (list.length !== points.length) return null;
     return list.map(item => {
-      const cloud = Core.cloudFromCurrent(item && item.current);
-      if (cloud) cloud.hours = readHours(item);
+      const cur = item && item.current;
+      const cloud = Core.cloudFromCurrent(cur);
+      if (cloud) {
+        cloud.hours = readHours(item);
+        cloud.temp = Core.num(cur && cur.temperature_2m);
+        cloud.precip = readPrecip(cur);
+      }
       return cloud;
     });
   } catch {
@@ -240,7 +245,10 @@ async function checkOnce(env, nowMs, fetchFn) {
       level: (wq && wq.level) || q.level,
       cloud: cloud.value,
       alt: q.alt,
-      seen
+      seen,
+      temp: cloud.temp,
+      precip: cloud.precip,
+      hours: (cloud.hours || []).slice(0, 4).map(h => ({ at: h.time, cloud: h.cloud }))
     };
 
     const prev = prevState.get(point.id);

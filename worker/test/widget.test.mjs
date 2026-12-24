@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { handleRequest } from '../src/api.js';
 import { runCheck } from '../src/check.js';
-import { resetWidgetMemory, WIDGET_FRESH_MS } from '../src/widget.js';
+import { resetWidgetMemory, WIDGET_FRESH_MS, readPrecip, auroraStrength } from '../src/widget.js';
 import { makeEnv, makeFetch, addSub, fakeCtx, NIGHT, DAY, MIN } from './helpers.mjs';
 
 function widgetReq(query = '') {
@@ -106,4 +106,37 @@ test('GET /widget использует снимок, сохранённый пр
   const body = await res.json();
   assert.equal(body.kp, 4.5);
   assert.equal(body.level, 'high');
+});
+
+test('readPrecip определяет снег, дождь и туман по интенсивности 0..3', () => {
+  assert.deepEqual(readPrecip({ snowfall: 0, rain: 0, weather_code: 0 }), { type: 'none', intensity: 0 });
+  assert.deepEqual(readPrecip({ snowfall: 0.2, weather_code: 71 }), { type: 'snow', intensity: 1 });
+  assert.deepEqual(readPrecip({ snowfall: 0.8, weather_code: 73 }), { type: 'snow', intensity: 2 });
+  assert.deepEqual(readPrecip({ snowfall: 2.1, weather_code: 75 }), { type: 'snow', intensity: 3 });
+  assert.deepEqual(readPrecip({ rain: 0.3, weather_code: 61 }), { type: 'rain', intensity: 1 });
+  assert.deepEqual(readPrecip({ rain: 5.0, weather_code: 65 }), { type: 'rain', intensity: 3 });
+  assert.deepEqual(readPrecip({ weather_code: 45 }), { type: 'fog', intensity: 1 });
+});
+
+test('auroraStrength возвращает 0..4 в зависимости от темноты, Kp и Bz', () => {
+  assert.equal(auroraStrength('high', 6.8, -12, 'light', 3), 0);
+  assert.equal(auroraStrength('low', 1.0, 2, 'full', 3), 0);
+  assert.equal(auroraStrength('mid', 2.4, -2, 'full', 3), 1);
+  assert.equal(auroraStrength('high', 3.5, -3, 'full', 3), 2);
+  assert.equal(auroraStrength('high', 5.2, -4, 'full', 3), 3);
+  assert.equal(auroraStrength('high', 7.0, -10, 'full', 3), 4);
+});
+
+test('GET /widget возвращает kpThreshold, hours, aurora и precip', async () => {
+  resetWidgetMemory();
+  const { env } = await makeEnv();
+  const fetchFn = makeFetch(NIGHT, { kp: 5.3, bz: -7.0, cloud: cloudOf(25) });
+
+  const res = await handleRequest(widgetReq('?point=murmansk&lang=ru'), env, fakeCtx(), NIGHT, fetchFn);
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.kpThreshold, 3);
+  assert.equal(body.aurora, 3);
+  assert.deepEqual(body.precip, { type: 'none', intensity: 0 });
+  assert.ok(Array.isArray(body.hours) && body.hours.length === 4);
 });

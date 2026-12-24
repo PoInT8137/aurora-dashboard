@@ -13,8 +13,13 @@ data class WidgetSnapshot(
     val status: String,
     val hint: String,
     val kp: Double?,
+    val kpThreshold: Double?,
     val bz: Double?,
     val cloud: Int?,
+    val temp: Int?,
+    val precipType: String,
+    val precipIntensity: Int,
+    val aurora: Int,
     val dark: String,
     val reports: Int,
     val stale: Boolean,
@@ -101,6 +106,7 @@ object AuroraApi {
             val json = JSONObject(raw)
             if (json.optInt("v", 0) != 1) return null
             val pt = json.optJSONObject("point") ?: return null
+            val precip = json.optJSONObject("precip")
             WidgetSnapshot(
                 pointId = pt.optString("id", "murmansk"),
                 pointName = pt.optString("name", "Мурманск"),
@@ -108,8 +114,13 @@ object AuroraApi {
                 status = json.optString("status", ""),
                 hint = json.optString("hint", ""),
                 kp = if (json.isNull("kp")) null else json.optDouble("kp"),
+                kpThreshold = if (json.isNull("kpThreshold")) null else json.optDouble("kpThreshold"),
                 bz = if (json.isNull("bz")) null else json.optDouble("bz"),
                 cloud = if (json.isNull("cloud")) null else json.optInt("cloud"),
+                temp = if (json.isNull("temp")) null else json.optInt("temp"),
+                precipType = precip?.optString("type", "none") ?: "none",
+                precipIntensity = precip?.optInt("intensity", 0) ?: 0,
+                aurora = json.optInt("aurora", 0),
                 dark = json.optString("dark", "light"),
                 reports = json.optInt("reports", 0),
                 stale = json.optBoolean("stale", false),

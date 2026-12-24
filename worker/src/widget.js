@@ -1,11 +1,10 @@
 // Лёгкий JSON-снимок для виджетов на iPhone (Scriptable) и Android (APK).
 //
-// Эндпоинт GET /widget?point=murmansk&lang=ru отдаёт компактный ответ (~500 байт)
+// Эндпоинт GET /widget?point=murmansk&lang=ru отдаёт компактный ответ (~700 байт)
 // без проверки браузерного Origin, потому что виджеты на телефонах ходят напрямую.
 // Чтобы не расходовать квоты Open-Meteo (лимит ~10 000 вызовов/сутки), снимок по
 // всем 7 точкам обновляется не чаще раза в 10 минут (максимум 7 * 144 = 1 008
-// вызовов/сутки) с общей дедупликацией параллельных запросов и хранится в таблице
-// meta под ключом widget_snapshot (без дополнительных миграций D1).
+// вызовов/сутки) и хранится в таблице meta под ключом widget_snapshot (без миграций D1).
 
 import '../../core.js';
 import { loadBz } from './bz.js';
@@ -21,6 +20,9 @@ const KP_MAX_AGE_MS = 4 * 60 * 60 * 1000;
 const URL_KP = 'https://services.swpc.noaa.gov/json/planetary_k_index_1m.json';
 const URL_KP_ALT = 'https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json';
 const SITE_URL = 'https://auroramurmansk.ru';
+
+const SNOW_CODES = new Set([71, 73, 75, 77, 85, 86]);
+const RAIN_CODES = new Set([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99]);
 
 const TEXTS = {
   ru: {
@@ -85,6 +87,58 @@ function roundInt(v) {
   return typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : null;
 }
 
+/** Осадки по полям current из Open-Meteo: { type: none|snow|rain|fog, intensity: 0..3 }. */
+export function readPrecip(cur) {
+  if (!cur || typeof cur !== 'object') return { type: 'none', intensity: 0 };
+  const code = Core.num(cur.weather_code);
+  const snow = Core.num(cur.snowfall);
+  const rain = Core.num(cur.rain);
+
+  if ((snow !== null && snow >= 0.05) || (code !== null && SNOW_CODES.has(code))) {
+    let intensity = 1;
+    if ((snow !== null && snow >= 1.5) || code === 75 || code === 86) intensity = 3;
+    else if ((snow !== null && snow >= 0.4) || code === 73) intensity = 2;
+    return { type: 'snow', intensity };
+  }
+
+  if ((rain !== null && rain >= 0.05) || (code !== null && RAIN_CODES.has(code))) {
+    let intensity = 1;
+    if ((rain !== null && rain >= 4) || code === 65 || code === 82 || code === 95 || code === 96 || code === 99) intensity = 3;
+    else if ((rain !== null && rain >= 1) || code === 55 || code === 63 || code === 67 || code === 81) intensity = 2;
+    return { type: 'rain', intensity };
+  }
+
+  if (code === 45 || code === 48) {
+    return { type: 'fog', intensity: code === 48 ? 2 : 1 };
+  }
+
+  return { type: 'none', intensity: 0 };
+}
+
+/** Сила визуального сияния на виджете (0..4): от спокойного неба до мощной бури. */
+export function auroraStrength(level, kp, bz, dark, threshold) {
+  if (dark === 'light') return 0;
+  const thr = typeof threshold === 'number' && Number.isFinite(threshold) ? threshold : 3;
+  if (kp !== null && kp >= 6.5) return 4;
+  if ((kp !== null && kp >= 5.0) || (level === 'high' && bz !== null && bz <= -8)) return 3;
+  if (level === 'high' || (kp !== null && kp >= thr)) return 2;
+  if (level === 'mid' || (kp !== null && kp >= thr - 0.8) || (bz !== null && bz <= -5)) return 1;
+  return 0;
+}
+
+function readHours(item) {
+  const hourly = item && item.hourly;
+  if (!hourly || !Array.isArray(hourly.time)) return [];
+  const out = [];
+  for (let i = 0; i < hourly.time.length && out.length < 4; i++) {
+    const time = Core.parseUtc(hourly.time[i]);
+    let value = Core.effectiveCloud(Core.readLayers(hourly, i));
+    if (value === null) value = Core.num(hourly.cloud_cover ? hourly.cloud_cover[i] : null);
+    if (time && value !== null) out.push({ at: time.getTime(), cloud: Math.round(value) });
+  }
+  return out;
+}
+
 async function readSnapshot(env) {
   if (memorySnapshot) return memorySnapshot;
   try {
@@ -128,6 +182,9 @@ export async function saveWidgetPoints(env, nowMs, patch) {
       cloud: roundInt(entry.cloud),
       alt: round1(entry.alt),
       seen: entry.seen || 0,
+      temp: entry.temp !== undefined ? roundInt(entry.temp) : null,
+      precip: entry.precip || { type: 'none', intensity: 0 },
+      hours: Array.isArray(entry.hours) ? entry.hours.slice(0, 4) : [],
       at: nowMs
     };
   }
@@ -151,7 +208,8 @@ async function loadAllClouds(fetchFn) {
   const url = 'https://api.open-meteo.com/v1/forecast'
     + '?latitude=' + points.map(p => p.lat).join(',')
     + '&longitude=' + points.map(p => p.lon).join(',')
-    + '&current=cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high'
+    + '&current=cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,temperature_2m,weather_code,snowfall,rain'
+    + '&hourly=cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high&forecast_hours=4'
     + '&models=' + Core.WEATHER_MODEL
     + '&timezone=UTC';
   try {
@@ -160,38 +218,51 @@ async function loadAllClouds(fetchFn) {
     const data = await res.json();
     const list = Array.isArray(data) ? data : [data];
     if (list.length !== points.length) return null;
-    return list.map(item => Core.cloudFromCurrent(item && item.current));
+    return list.map(item => {
+      const cur = item && item.current;
+      const cloud = Core.cloudFromCurrent(cur);
+      if (!cloud) return null;
+      return {
+        cloud,
+        temp: roundInt(Core.num(cur && cur.temperature_2m)),
+        precip: readPrecip(cur),
+        hours: readHours(item)
+      };
+    });
   } catch {
     return null;
   }
 }
 
 async function refreshSnapshot(env, nowMs, fetchFn) {
-  const [kp, clouds, bzReading, reports] = await Promise.all([
+  const [kp, weatherList, bzReading, reports] = await Promise.all([
     loadKp(nowMs, fetchFn),
     loadAllClouds(fetchFn),
     loadBz(nowMs, fetchFn),
     reportSummary(env, nowMs).catch(() => ({ points: {} }))
   ]);
 
-  if (!kp || !clouds) return null;
+  if (!kp || !weatherList) return null;
 
   const bz = bzReading ? bzReading.bz : null;
   const points = {};
   const nowDate = new Date(nowMs);
 
   Core.POINTS.forEach((point, i) => {
-    const cloud = clouds[i];
-    if (!cloud) return;
+    const w = weatherList[i];
+    if (!w || !w.cloud) return;
     const seen = (reports.points && reports.points[point.id] && reports.points[point.id].total) || 0;
     const activity = { kp: kp.value, kpHour: kp.hourMax, bz };
-    const q = Core.quickLevel(activity, cloud, point, nowDate, seen);
+    const q = Core.quickLevel(activity, w.cloud, point, nowDate, seen);
     if (!q) return;
     points[point.id] = {
       level: q.level,
-      cloud: roundInt(cloud.value),
+      cloud: roundInt(w.cloud.value),
       alt: round1(q.alt),
       seen,
+      temp: w.temp,
+      precip: w.precip,
+      hours: w.hours,
       at: nowMs
     };
   });
@@ -213,6 +284,7 @@ function buildPayload(snap, point, lang, stale) {
   const t = TEXTS[lang] || TEXTS[DEFAULT_LANG];
   const dark = darkState(entry.alt);
   const level = entry.level || 'low';
+  const thr = Core.kpThresholds ? round1(Core.kpThresholds(point).high) : 3;
   return {
     v: 1,
     point: { id: point.id, name: pointName(point, lang) },
@@ -220,8 +292,13 @@ function buildPayload(snap, point, lang, stale) {
     status: t.status[level] || t.status.low,
     hint: makeHint(level, dark, entry.cloud, lang),
     kp: snap.kp,
+    kpThreshold: thr,
     bz: snap.bz,
     cloud: entry.cloud,
+    temp: entry.temp !== undefined ? entry.temp : null,
+    precip: entry.precip || { type: 'none', intensity: 0 },
+    aurora: auroraStrength(level, snap.kp, snap.bz, dark, thr),
+    hours: Array.isArray(entry.hours) ? entry.hours : [],
     dark,
     reports: entry.seen || 0,
     stale: !!stale,
