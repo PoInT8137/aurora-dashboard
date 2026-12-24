@@ -378,3 +378,58 @@ function initLanguage() {
     }, function () { /* словарь не загрузился: остаёмся на прежнем языке */ });
   });
 }
+
+/** Блок установки виджета на экран телефона (iPhone / Android) в настройках. */
+function initWidgetCard() {
+  var group = $('widget-platform');
+  var paneIos = $('widget-pane-ios');
+  var paneAndroid = $('widget-pane-android');
+  if (!group || !paneIos || !paneAndroid) return;
+
+  function setPlatform(plat) {
+    var isAndroid = plat === 'android';
+    paneIos.hidden = isAndroid;
+    paneAndroid.hidden = !isAndroid;
+    Array.prototype.forEach.call(group.querySelectorAll('[data-platform]'), function (btn) {
+      btn.setAttribute('aria-pressed', String(btn.getAttribute('data-platform') === plat));
+    });
+  }
+
+  var ua = (navigator && navigator.userAgent) || '';
+  setPlatform(/Android/i.test(ua) ? 'android' : 'ios');
+
+  group.addEventListener('click', function (e) {
+    var btn = e.target.closest ? e.target.closest('[data-platform]') : null;
+    if (!btn) return;
+    setPlatform(btn.getAttribute('data-platform'));
+  });
+
+  var copyBtn = $('widget-ios-copy');
+  var statusEl = $('widget-copy-status');
+  if (copyBtn) {
+    copyBtn.addEventListener('click', function () {
+      if (statusEl) statusEl.textContent = '';
+      fetch('widgets/ios/aurora-murmansk.js')
+        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
+        .then(function (code) {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            return navigator.clipboard.writeText(code);
+          }
+          var ta = document.createElement('textarea');
+          ta.value = code;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+        })
+        .then(function () {
+          if (statusEl) statusEl.textContent = t('widget.ios.copied');
+        })
+        .catch(function () {
+          if (statusEl) statusEl.textContent = t('widget.ios.copy_fail');
+        });
+    });
+  }
+}

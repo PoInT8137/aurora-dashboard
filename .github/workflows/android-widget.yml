@@ -1,0 +1,53 @@
+name: Android Widget APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'widgets/android/**'
+      - '.github/workflows/android-widget.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build APK
+        working-directory: widgets/android
+        run: gradle assembleDebug
+
+      - name: Copy APK
+        run: cp widgets/android/app/build/outputs/apk/debug/app-debug.apk aurora-murmansk-widget.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: aurora-murmansk-widget-apk
+          path: aurora-murmansk-widget.apk
+
+      - name: Publish to GitHub Release (widget-latest)
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: widget-latest
+          name: Виджет сияния для Android
+          body: Автоматическая сборка виджета auroramurmansk.ru для Android.
+          files: aurora-murmansk-widget.apk
+          make_latest: true

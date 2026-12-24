@@ -15,6 +15,7 @@ function init() {
   try { sessionStorage.removeItem('aurora.scriptRetry'); } catch (e) {}
   cacheDrop('cloud');
   initLanguage(); applyAppearance(); initSettings(); initPointSelect(); initPlaces();
+  if (typeof initWidgetCard === 'function') initWidgetCard();
   if (typeof initReports === 'function') initReports();
   if (typeof renderWebcams === 'function') renderWebcams();
   if (typeof initMapTab === 'function') initMapTab();

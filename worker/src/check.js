@@ -18,6 +18,7 @@ import { bugNotifyStep } from './bugs.js';
 import { dailyDigest } from './stats.js';
 import { ensureTelegram, telegramAlerts } from './telegram.js';
 import { tally, journalStatement, purgeJournalStatement } from './journal.js';
+import { saveWidgetPoints } from './widget.js';
 
 export { alertMessage };
 
@@ -222,6 +223,7 @@ async function checkOnce(env, nowMs, fetchFn) {
   const stateWrites = [];
   const targets = [];   // { point, cloud, alt, highSince }
   const journal = [];   // строки журнала проходов (journal.js); отправки дописываются в конце
+  const widgetPoints = {};
 
   points.forEach((point, i) => {
     const cloud = clouds[i];
@@ -230,6 +232,16 @@ async function checkOnce(env, nowMs, fetchFn) {
     const seen = extra.seen[point.id] || 0;
     const q = Core.quickLevel(activity, cloud, point, new Date(nowMs), seen);
     if (!q || !cloud) return;                       // по этой точке считать не из чего
+
+    const wq = bzReading
+      ? Core.quickLevel({ ...activity, bz: bzReading.bz }, cloud, point, new Date(nowMs), seen)
+      : q;
+    widgetPoints[point.id] = {
+      level: (wq && wq.level) || q.level,
+      cloud: cloud.value,
+      alt: q.alt,
+      seen
+    };
 
     const prev = prevState.get(point.id);
     summary.levels[point.id] = q.level;
@@ -256,6 +268,15 @@ async function checkOnce(env, nowMs, fetchFn) {
   });
 
   if (stateWrites.length) await env.DB.batch(stateWrites);
+  if (Object.keys(widgetPoints).length) {
+    try {
+      await saveWidgetPoints(env, nowMs, {
+        kp: kp.value,
+        bz: bzReading ? bzReading.bz : null,
+        points: widgetPoints
+      });
+    } catch (e) { console.error('снимок виджета не сохранён: ' + (e && e.message)); }
+  }
 
   // Кому слать: подписался до начала этого «высокого», ещё не получал о нём
   // сообщения и не получал ничего в последние 3 часа. Выборка повторяется на

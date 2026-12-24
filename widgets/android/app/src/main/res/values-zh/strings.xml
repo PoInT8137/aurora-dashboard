@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Aurora Murmansk</string>
+    <string name="widget_name_medium">极光 · 详细 (4x2)</string>
+    <string name="widget_name_small">极光 · 紧凑 (2x2)</string>
+    <string name="no_data">暂无数据</string>
+    <string name="no_data_hint">请检查网络并点击小组件</string>
+    <string name="label_clouds">云量</string>
+    <string name="label_reports">目击</string>
+    <string name="config_title">极光小组件设置</string>
+    <string name="config_point">观测地点</string>
+    <string name="config_lang">显示语言</string>
+    <string name="config_save">保存</string>
+    <string name="config_note">保存后，请从桌面小组件菜单添加“Aurora Murmansk”。</string>
+    <string name="saved_hint">已保存！现在可以将小组件添加到桌面。</string>
+</resources>

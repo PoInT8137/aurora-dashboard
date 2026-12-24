@@ -1025,6 +1025,46 @@ try {
       Выключите уведомления — запись удалится.</p>
   </section>
 
+  <!-- Виджет на экран телефона: iPhone (Scriptable) и Android (APK) -->
+  <section class="card card--wide card--plain" id="widget-card">
+    <h2 class="card__label" data-i18n="widget.title">Виджет на экран телефона</h2>
+    <p class="ntest__lead" data-i18n="widget.lead">Показывает шанс сияния, Kp, Bz и облачность прямо на рабочем столе телефона. Обновляется сам раз в 15 минут.</p>
+
+    <div class="pref">
+      <span class="pref__name" id="widget-platform-label" data-i18n="widget.platform">Телефон</span>
+      <div class="seg" role="group" aria-labelledby="widget-platform-label" id="widget-platform">
+        <button class="seg__btn" type="button" data-platform="ios" aria-pressed="true" data-i18n="widget.ios">iPhone</button>
+        <button class="seg__btn" type="button" data-platform="android" aria-pressed="false" data-i18n="widget.android">Android</button>
+      </div>
+    </div>
+
+    <div id="widget-pane-ios">
+      <div class="ntest__actions">
+        <button class="btn" type="button" id="widget-ios-copy" data-i18n="widget.ios.copy">Скопировать код скрипта</button>
+        <a class="btn btn--ghost" href="widgets/ios/aurora-murmansk.js" download="aurora-murmansk.js" data-i18n="widget.ios.download">Скачать файл (.js)</a>
+      </div>
+      <p class="ntest__status" id="widget-copy-status" role="status"></p>
+      <ol class="ios-push__steps">
+        <li data-i18n="widget.ios.step1">Установите бесплатное приложение Scriptable из App Store.</li>
+        <li data-i18n="widget.ios.step2">Нажмите «Скопировать код скрипта», откройте Scriptable, нажмите «+», вставьте код и сохраните.</li>
+        <li data-i18n="widget.ios.step3">На рабочем столе зажмите экран, нажмите «+» и выберите Scriptable (работают Small, Medium, Large и экран блокировки).</li>
+        <li data-i18n="widget.ios.step4">Зажмите виджет, откройте «Изменить виджет» и выберите скрипт. В поле Parameter можно указать точку (например, teriberka).</li>
+      </ol>
+    </div>
+
+    <div id="widget-pane-android" hidden>
+      <div class="ntest__actions">
+        <a class="btn" href="https://github.com/PoInT8137/aurora-dashboard/releases/download/widget-latest/aurora-murmansk-widget.apk" target="_blank" rel="noopener" data-i18n="widget.android.download">Скачать виджет (.apk)</a>
+        <a class="btn btn--ghost" href="https://github.com/PoInT8137/aurora-dashboard/releases/tag/widget-latest" target="_blank" rel="noopener" data-i18n="widget.android.releases">Страница релизов</a>
+      </div>
+      <ol class="ios-push__steps">
+        <li data-i18n="widget.android.step1">Скачайте и установите файл aurora-murmansk-widget.apk (разрешите установку из браузера при запросе).</li>
+        <li data-i18n="widget.android.step2">Зажмите пустое место на рабочем столе, откройте «Виджеты» и найдите «Сияние Мурманск» (2x2 или 4x2).</li>
+        <li data-i18n="widget.android.step3">Выберите точку наблюдения и язык, затем нажмите «Сохранить».</li>
+      </ol>
+    </div>
+  </section>
+
   <section class="card card--wide card--plain">
     <h2 class="card__label" data-i18n="ntest.title">Проверка уведомлений</h2>
     <p class="ntest__lead" data-i18n="ntest.lead">Убедитесь, что уведомление о высоком шансе до вас дойдёт: браузер их

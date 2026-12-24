@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Aurora Murmansk</string>
+    <string name="widget_name_medium">Aurora · detailed (4x2)</string>
+    <string name="widget_name_small">Aurora · compact (2x2)</string>
+    <string name="no_data">No data</string>
+    <string name="no_data_hint">Tap widget or check connection</string>
+    <string name="label_clouds">Clouds</string>
+    <string name="label_reports">Reports</string>
+    <string name="config_title">Aurora widget settings</string>
+    <string name="config_point">Location</string>
+    <string name="config_lang">Widget language</string>
+    <string name="config_save">Save</string>
+    <string name="config_note">After saving, add the "Aurora Murmansk" widget from your Home Screen widgets menu.</string>
+    <string name="saved_hint">Saved! Now add the widget to your Home Screen.</string>
+</resources>

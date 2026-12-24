@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Сияние Мурманск</string>
+    <string name="widget_name_medium">Сияние · подробный (4x2)</string>
+    <string name="widget_name_small">Сияние · компактный (2x2)</string>
+    <string name="no_data">Нет данных</string>
+    <string name="no_data_hint">Нажмите на виджет или проверьте сеть</string>
+    <string name="label_clouds">Облака</string>
+    <string name="label_reports">Видят</string>
+    <string name="config_title">Настройка виджета сияния</string>
+    <string name="config_point">Точка наблюдения</string>
+    <string name="config_lang">Язык виджета</string>
+    <string name="config_save">Сохранить</string>
+    <string name="config_note">После сохранения добавьте виджет «Сияние Мурманск» через меню виджетов рабочего стола.</string>
+    <string name="saved_hint">Сохранено! Теперь добавьте виджет на рабочий стол.</string>
+</resources>

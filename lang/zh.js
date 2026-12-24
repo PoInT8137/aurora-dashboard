@@ -747,5 +747,25 @@ i18nRegister('zh', {
   'moon.phase.full': '满月',
   'moon.phase.waning_gibbous': '亏凸月',
   'moon.phase.last_quarter': '下弦月',
-  'moon.phase.waning_crescent': '残月'
+  'moon.phase.waning_crescent': '残月',
+
+  /* --- 手机桌面小组件 --- */
+  'widget.title': '手机桌面小组件',
+  'widget.lead': '直接在手机桌面显示极光机会、Kp、Bz 和云量，每 15 分钟自动更新一次。',
+  'widget.platform': '手机',
+  'widget.ios': 'iPhone',
+  'widget.android': 'Android',
+  'widget.ios.copy': '复制脚本代码',
+  'widget.ios.download': '下载文件 (.js)',
+  'widget.ios.copied': '代码已复制，请在 Scriptable 中新建脚本并粘贴。',
+  'widget.ios.copy_fail': '复制失败，请使用旁边的下载按钮。',
+  'widget.ios.step1': '从 App Store 安装免费应用 Scriptable。',
+  'widget.ios.step2': '点击“复制脚本代码”，打开 Scriptable，点“+”粘贴代码并保存。',
+  'widget.ios.step3': '长按主屏幕，点“+”选择 Scriptable（支持小号、中号、大号和锁屏小组件）。',
+  'widget.ios.step4': '长按小组件并选择“编辑小组件”，选中脚本；在 Parameter 中可填写地点与语言（例如 teriberka,zh）。',
+  'widget.android.download': '下载小组件 (.apk)',
+  'widget.android.releases': '发布页面',
+  'widget.android.step1': '下载并安装 aurora-murmansk-widget.apk（如系统提示，请允许浏览器安装）。',
+  'widget.android.step2': '长按主屏幕空白处，打开“小组件”，找到“Aurora Murmansk”（2x2 或 4x2）。',
+  'widget.android.step3': '选择观测地点和语言，然后点击“保存”。'
 });

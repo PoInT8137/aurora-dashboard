@@ -747,5 +747,25 @@ i18nRegister('en', {
   'moon.phase.full': 'Full Moon',
   'moon.phase.waning_gibbous': 'Waning gibbous',
   'moon.phase.last_quarter': 'Last quarter',
-  'moon.phase.waning_crescent': 'Waning crescent'
+  'moon.phase.waning_crescent': 'Waning crescent',
+
+  /* --- phone widget --- */
+  'widget.title': 'Phone home screen widget',
+  'widget.lead': 'Shows aurora chance, Kp, Bz and cloud cover right on your home screen. Updates automatically every 15 minutes.',
+  'widget.platform': 'Phone',
+  'widget.ios': 'iPhone',
+  'widget.android': 'Android',
+  'widget.ios.copy': 'Copy script code',
+  'widget.ios.download': 'Download file (.js)',
+  'widget.ios.copied': 'Code copied. Paste it into a new script in Scriptable.',
+  'widget.ios.copy_fail': 'Could not copy. Use the download button next to it.',
+  'widget.ios.step1': 'Install the free Scriptable app from the App Store.',
+  'widget.ios.step2': 'Tap "Copy script code", open Scriptable, tap "+", paste the code and save.',
+  'widget.ios.step3': 'Long-press the Home Screen, tap "+" and pick Scriptable (Small, Medium, Large and Lock Screen are supported).',
+  'widget.ios.step4': 'Long-press the widget, choose "Edit Widget" and select the script. Use Parameter to pick a spot (for example, teriberka,en).',
+  'widget.android.download': 'Download widget (.apk)',
+  'widget.android.releases': 'Releases page',
+  'widget.android.step1': 'Download and install aurora-murmansk-widget.apk (allow installation from your browser if prompted).',
+  'widget.android.step2': 'Long-press the Home Screen, open "Widgets" and find "Aurora Murmansk" (2x2 or 4x2).',
+  'widget.android.step3': 'Choose your location and language, then tap "Save".'
 });

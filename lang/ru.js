@@ -748,5 +748,25 @@ i18nRegister('ru', {
   'moon.phase.full': 'Полнолуние',
   'moon.phase.waning_gibbous': 'Убывающая Луна',
   'moon.phase.last_quarter': 'Последняя четверть',
-  'moon.phase.waning_crescent': 'Старая Луна'
+  'moon.phase.waning_crescent': 'Старая Луна',
+
+  /* --- виджет для телефона --- */
+  'widget.title': 'Виджет на экран телефона',
+  'widget.lead': 'Показывает шанс сияния, Kp, Bz и облачность прямо на рабочем столе телефона. Обновляется сам раз в 15 минут.',
+  'widget.platform': 'Телефон',
+  'widget.ios': 'iPhone',
+  'widget.android': 'Android',
+  'widget.ios.copy': 'Скопировать код скрипта',
+  'widget.ios.download': 'Скачать файл (.js)',
+  'widget.ios.copied': 'Код скопирован. Вставьте его в новый скрипт в Scriptable.',
+  'widget.ios.copy_fail': 'Не удалось скопировать. Скачайте файл по кнопке рядом.',
+  'widget.ios.step1': 'Установите бесплатное приложение Scriptable из App Store.',
+  'widget.ios.step2': 'Нажмите «Скопировать код скрипта», откройте Scriptable, нажмите «+», вставьте код и сохраните.',
+  'widget.ios.step3': 'На рабочем столе зажмите экран, нажмите «+» и выберите Scriptable (работают Small, Medium, Large и экран блокировки).',
+  'widget.ios.step4': 'Зажмите виджет, откройте «Изменить виджет» и выберите скрипт. В поле Parameter можно указать точку (например, teriberka).',
+  'widget.android.download': 'Скачать виджет (.apk)',
+  'widget.android.releases': 'Страница релизов',
+  'widget.android.step1': 'Скачайте и установите файл aurora-murmansk-widget.apk (разрешите установку из браузера при запросе).',
+  'widget.android.step2': 'Зажмите пустое место на рабочем столе, откройте «Виджеты» и найдите «Сияние Мурманск» (2x2 или 4x2).',
+  'widget.android.step3': 'Выберите точку наблюдения и язык, затем нажмите «Сохранить».'
 });

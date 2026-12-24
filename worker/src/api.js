@@ -12,6 +12,7 @@
 //   GET  /health                               доступность и пульс: { ok, lastCheck, outcome }
 //   POST /report       { point, strength }     отметка «Вижу сияние» (strength: faint | bright)
 //   GET  /reports                              сводка отметок за последний час
+//   GET  /widget?point=&lang=                  снимок для виджетов iOS и Android (src/widget.js)
 //   GET  /verify                               насколько сбывается прогноз: статистика за 60 ночей
 //   GET  /meteo?…                              запасной путь к Open-Meteo для страницы (src/meteo.js)
 //   GET  /metno/cloud?lat=&lon=                облачность MET Norway, второе мнение (src/metno.js)
@@ -35,6 +36,7 @@ import { noaaProxy } from './noaa.js';
 import { handleTelegram } from './telegram.js';
 import { acceptHit, isBot } from './stats.js';
 import { acceptBug, recordWorkerError } from './bugs.js';
+import { widgetPayload } from './widget.js';
 
 const Core = globalThis.AuroraCore;
 
@@ -126,7 +128,31 @@ export async function handleRequest(request, env, ctx, nowMs = Date.now(), fetch
   const cors = corsHeaders(request, env);
 
   if (request.method === 'OPTIONS') {
+    if (url.pathname === '/widget') {
+      return new Response(null, {
+        status: 204,
+        headers: {
+          'Access-Control-Allow-Origin': '*',
+          'Access-Control-Allow-Methods': 'GET, OPTIONS',
+          'Access-Control-Max-Age': '86400'
+        }
+      });
+    }
     return cors ? new Response(null, { status: 204, headers: cors }) : new Response(null, { status: 403 });
+  }
+
+  if (url.pathname === '/widget' && request.method === 'GET') {
+    const [payload, status, stale] = await widgetPayload(env, url, nowMs, fetchFn);
+    return new Response(JSON.stringify(payload), {
+      status,
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Access-Control-Allow-Origin': '*',
+        'Cache-Control': status === 200
+          ? (stale ? 'public, max-age=60' : 'public, max-age=300, stale-while-revalidate=600')
+          : 'no-store'
+      }
+    });
   }
 
   if (url.pathname === '/health' && request.method === 'GET') {
